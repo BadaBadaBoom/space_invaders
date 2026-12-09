@@ -79,6 +79,9 @@ HURT_FLASH_TIME = 0.45           # red edge vignette after losing a life
 # Feel: ship exhaust/muzzle feedback, kill chains, and backdrop crossfades.
 MUZZLE_FLASH_TIME = 0.07
 COMBO_WINDOW = 1.35             # seconds between kills that keeps a chain alive
+CHAIN_MAX_MULTIPLIER = 8        # points cap while a kill chain is alive
+WAVE_MEDAL_BONUSES = {"gold": 500, "silver": 250, "bronze": 100}
+WAVE_MEDAL_SILVER_LOSS = 0.15   # max bunker fraction lost for silver
 COVER_FADE_TIME = 0.55          # crossfade from the old cover to the new one
 
 # Music: loop length multiplier.  Smaller values compose faster and use less

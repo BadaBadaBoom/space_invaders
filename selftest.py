@@ -21,6 +21,7 @@ from config import (
     BOSS_SCORE_BASE,
     BOSS_W,
     BOSS_Y,
+    CHAIN_MAX_MULTIPLIER,
     COLS,
     COMBO_WINDOW,
     COVER_FADE_TIME,
@@ -85,6 +86,7 @@ from config import (
     UI_RECORD,
     WAVE_INTRO_BOSS_TIME,
     WAVE_INTRO_TIME,
+    WAVE_MEDAL_BONUSES,
     WIDTH,
 )
 from deps import metal, np
@@ -111,6 +113,7 @@ def selftest(seconds: float) -> int:
 
     check_shields(scores)
     check_flow()
+    check_scoring()
     check_invincible()
     check_help()
     check_render_caches()
@@ -209,11 +212,15 @@ def check_flow() -> None:
     # Clearing a wave starts the next card and pays its bonus when it lifts.
     game.popups = []
     game.next_wave()
+    gold_bonus = 100 + WAVE_MEDAL_BONUSES["gold"]
     assert game.wave_intro_time == WAVE_INTRO_TIME
-    assert game.wave_intro_bonus == 100
+    assert game.wave_intro_bonus == gold_bonus
+    assert game.last_wave_medal == "gold"
+    assert "GOLD" in game.wave_intro_subtitle
     game.update_feedback(WAVE_INTRO_TIME + 0.01)
     assert game.wave_intro_bonus == 0
-    assert any(p[2] == "+100" for p in game.popups), "wave bonus never popped"
+    assert any(p[2] == f"+{gold_bonus}" for p in game.popups), (
+        "wave bonus never popped")
 
     # Boss waves get the longer warning card.
     game.wave = 4
@@ -263,6 +270,83 @@ def check_flow() -> None:
     game.update_feedback(GAMEOVER_FADE)
     assert game.game_over_time == GAMEOVER_FADE
     assert game.article_input_lock == 0.0
+
+
+def check_scoring() -> None:
+    """Chains multiply points, waves earn medals, and grades summarise runs."""
+    game = Game(seed=63)
+    game.start()
+    game.wave_intro_time = 0.0
+    game.score = 0
+    game.combo = 0
+    game.combo_time = 0.0
+    game.best_chain = 0
+    game.wave_best_chain = 0
+
+    points, combo = game.score_kill(10)
+    assert (points, combo) == (10, 1)
+    points, combo = game.score_kill(10)
+    assert (points, combo) == (20, 2)
+    points, combo = game.score_kill(10)
+    assert (points, combo) == (30, 3)
+    assert game.score == 60
+    assert game.best_chain == 3 and game.wave_best_chain == 3
+
+    game.combo = CHAIN_MAX_MULTIPLIER + 2
+    game.combo_time = COMBO_WINDOW
+    points, combo = game.score_kill(10)
+    assert points == 10 * CHAIN_MAX_MULTIPLIER
+    assert combo == CHAIN_MAX_MULTIPLIER + 3
+    assert game.best_chain == combo
+
+    # A medal is based on lives and bunker damage, not raw score.
+    game = Game(seed=64)
+    game.start()
+    current_cells = sum(s.alive_cells() for s in game.shields)
+    game.wave_start_bunker_cells = current_cells
+    game.wave_start_lives = game.lives
+    medal, bonus, detail = game.evaluate_wave()
+    assert medal == "gold" and bonus == WAVE_MEDAL_BONUSES["gold"]
+    assert detail and "BEST" in detail
+
+    game.wave_start_bunker_cells = current_cells + max(
+        1, current_cells // 10)
+    medal, bonus, _ = game.evaluate_wave()
+    assert medal == "silver" and bonus == WAVE_MEDAL_BONUSES["silver"]
+
+    game.wave_start_bunker_cells = current_cells + max(
+        1, current_cells // 4)
+    medal, bonus, _ = game.evaluate_wave()
+    assert medal == "bronze" and bonus == WAVE_MEDAL_BONUSES["bronze"]
+
+    game.lives -= 1
+    medal, bonus, _ = game.evaluate_wave()
+    assert medal == "" and bonus == 0
+
+    # Clearing a wave pays the base bonus plus the medal.
+    game = Game(seed=65)
+    game.start()
+    game.next_wave()
+    assert game.last_wave_medal == "gold"
+    assert game.score == 100 + WAVE_MEDAL_BONUSES["gold"]
+    assert game.gold_medals == 1
+
+    # Grade combines score, accuracy, bunker preservation, chains and medals.
+    game = Game(seed=66)
+    game.start()
+    assert game.run_grade() == "D"
+    game.score = 16000
+    game.shots_fired = 100
+    game.shots_hit = 100
+    game.bunker_cells_total = 100
+    game.bunker_cells_shot = 0
+    game.best_chain = 10
+    game.gold_medals = 3
+    game.silver_medals = 2
+    game.bronze_medals = 1
+    assert game.run_grade() == "S"
+    entry = game.score_entry()
+    assert entry["grade"] == "S"
 
 
 def check_invincible() -> None:
@@ -1311,8 +1395,11 @@ def check_leaderboard() -> None:
             "leaderboard did not survive a reload")
 
         rank = board.add({"score": 10 ** 6, "wave": 7, "avatars": 9,
-                          "bunker": 42.5, "accuracy": 88.8})
+                          "bunker": 42.5, "accuracy": 88.8, "grade": "A"})
         assert rank == 1, f"top score ranked {rank}"
+        assert board.entries[0]["grade"] == "A"
+        assert Leaderboard(path).entries[0]["grade"] == "A", (
+            "grade did not survive a reload")
         assert len(board.entries) == LEADERBOARD_SIZE
 
         # Higher waves win score ties, then better accuracy.
@@ -1342,7 +1429,9 @@ def check_leaderboard() -> None:
         assert len(loaded) == 2, f"loaded {len(loaded)} rows"
         assert loaded[0]["score"] == 99999
         assert loaded[0]["name"] == "RUNNER12345"
+        assert loaded[0]["grade"] == ""
         assert loaded[1]["name"] and " " not in str(loaded[1]["name"])
+        assert loaded[1]["grade"] == ""
         assert Leaderboard(path).entries == loaded, (
             "generated handle did not persist")
 
@@ -1745,6 +1834,7 @@ def check_stats() -> None:
         assert saved["avatars"] == game.avatars_killed
         assert saved["accuracy"] == game.run_stats()["accuracy"]
         assert saved["bunker"] == game.run_stats()["bunker"]
+        assert saved["grade"] == game.run_grade()
         assert game.last_rank == 1
         game.record_score()
         assert len(board.entries) == 1, "run was recorded twice"

@@ -104,6 +104,8 @@ class Leaderboard:
             return None
         entry["bunker"] = round(clamp(float(entry["bunker"]), 0.0, 100.0), 2)
         entry["accuracy"] = round(clamp(float(entry["accuracy"]), 0.0, 100.0), 2)
+        grade = str(raw.get("grade", "")).upper()[:1]
+        entry["grade"] = grade if grade in ("S", "A", "B", "C", "D") else ""
         return entry
 
     def load(self) -> list[dict[str, float | str]]:

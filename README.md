@@ -487,10 +487,19 @@ present loop roughly halved, with the draw pass about twice as fast.
   overrides held movement, on a 1.2 s cooldown — the answer to a badge
   drifting into your lane
 - **Kill chains**: kills landed within 1.35 s of each other extend a `CHAIN`
-  counter, raise the popup multiplier and climb a short chirp; a hit or a
-  cleared wave breaks the chain
-- Endless waves: each cleared wave pays `+100` and opens a short intro card
-  that holds the fight while the new fleet arrives
+  counter and multiply the points they pay, capped at `×8`; a hit or a
+  cleared wave breaks the chain. The HUD shows both the chain length and the
+  live multiplier, and the run tracks its best chain
+- **Wave medals**: clearing a wave without losing a life earns at least
+  bronze, keeping 85% or more of the bunkers intact earns silver, and taking
+  no bunker damage at all earns gold. Medals pay 100/250/500 bonus points on
+  top of the base `+100`, and the next wave card shows the medal, accuracy,
+  best chain and clear time
+- **Run grade**: the game-over card and leaderboard record an `S`–`D` grade
+  built from score, accuracy, bunker preservation, best chain and medals
+- Endless waves: each cleared wave pays its base `+100` plus the medal bonus
+  and opens a short intro card that holds the fight while the new fleet
+  arrives
 - Game over when you run out of lives **or** the formation reaches the landing line
 - Title, pause, and game-over screens: an attract-mode fleet and saucer
   behind the title, a pause card with score/wave/lives/accuracy, and a
@@ -532,6 +541,7 @@ Each entry stores:
 | --- | --- |
 | `RANK` | Board position, 1 = best |
 | `NAME` | The run's random handle |
+| `GRADE` | Run grade from `S` to `D` (score, accuracy, bunker preservation, chains and medals) |
 | `SCORE` | Final score |
 | `WAVE` | Wave reached |
 | `AVATARS` | Floating avatar badges destroyed |
@@ -631,13 +641,14 @@ table from the title), audio ducking, game-over article browsing (cached
 neighbours, page crossings, edge stops, and the separate browse cursor), that
 the NASA feed prefetches the next story and paints its waiting card, that music
 preparation is serialised and deferred while work is disallowed, that the next
-cover render starts with the wave intro, that each wave paints a different
-backdrop and rotates through every music genre without repeats, that the
-leaderboard keeps 100 sorted entries, reloads correctly and records each run
-once, that shooting statistics follow the accuracy/bunker rules above, that
-the record marquee fires and expires, and that the synth is audible,
-deterministic per seed, and distinct across genres. Useful in CI without a
-display.
+cover render starts with the wave intro, that chain multipliers cap correctly,
+wave medals follow lives/bunker rules, run grades and leaderboard grades
+persist, that each wave paints a different backdrop and rotates through every
+music genre without repeats, that the leaderboard keeps 100 sorted entries,
+reloads correctly and records each run once, that shooting statistics follow
+the accuracy/bunker rules above, that the record marquee fires and expires, and
+that the synth is audible, deterministic per seed, and distinct across
+genres. Useful in CI without a display.
 
 ## Tweaking
 
@@ -653,7 +664,9 @@ the card holds the fight), `GAMEOVER_FADE` (game-over layer fade-in),
 `GAMEOVER_ARTICLE_DELAY` (how long the article arrows stay disarmed) and
 `HURT_FLASH_TIME` (red edge vignette after a lost life). The feel pass uses
 `MUZZLE_FLASH_TIME`, `COMBO_WINDOW` (kill-chain lifetime) and
-`COVER_FADE_TIME` (backdrop crossfade).
+`COVER_FADE_TIME` (backdrop crossfade). Scoring uses `CHAIN_MAX_MULTIPLIER`
+(×8 by default), `WAVE_MEDAL_SILVER_LOSS` (bunker fraction allowed for silver)
+and the `WAVE_MEDAL_BONUSES` table.
 
 The CRT defaults are in `config.py`: `CRT_DEFAULT` (`"off"`, `"low"`,
 `"medium"` or `"high"`), `CRT_INTENSITY` (0.0–1.0) and `HUD_CRT_HEIGHT`

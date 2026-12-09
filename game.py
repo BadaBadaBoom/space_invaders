@@ -39,6 +39,7 @@ from config import (
     BOSS_W,
     BOSS_Y,
     COLS,
+    CHAIN_MAX_MULTIPLIER,
     COMBO_WINDOW,
     DASH_COOLDOWN,
     DASH_SPEED,
@@ -118,6 +119,8 @@ from config import (
     UFO_Y,
     WAVE_INTRO_BOSS_TIME,
     WAVE_INTRO_TIME,
+    WAVE_MEDAL_BONUSES,
+    WAVE_MEDAL_SILVER_LOSS,
     WIDTH,
     clamp,
 )
@@ -301,12 +304,22 @@ class Game(RenderMixin):
         self.record_banner_score = 0
         self.combo = 0
         self.combo_time = 0.0
+        self.best_chain = 0
+        self.wave_best_chain = 0
+        self.wave_elapsed = 0.0
+        self.gold_medals = 0
+        self.silver_medals = 0
+        self.bronze_medals = 0
+        self.last_wave_medal = ""
+        self.last_wave_bonus = 0
+        self.last_wave_detail = ""
         # Short flow beats: a wave card between rounds, a red hit vignette,
         # and the fade-in of the game-over screen.
         self.wave_intro_time = 0.0
         self.wave_intro_total = 0.0
         self.wave_intro_title = ""
         self.wave_intro_subtitle = ""
+        self.wave_intro_detail = ""
         self.wave_intro_boss = False
         self.wave_intro_bonus = 0
         self.hurt_flash = 0.0
@@ -388,6 +401,14 @@ class Game(RenderMixin):
         self.dive_timer = self.rng.uniform(*DIVE_FIRST_DELAY)
         self.shields = self.make_shields()
         self.bunker_cells_total += sum(s.alive_cells() for s in self.shields)
+        # Snapshot the run and wave so a clear can be scored fairly.
+        self.wave_start_lives = self.lives
+        self.wave_start_bunker_cells = sum(
+            s.alive_cells() for s in self.shields)
+        self.wave_start_shots = self.shots_fired
+        self.wave_start_hits = self.shots_hit
+        self.wave_best_chain = 0
+        self.wave_elapsed = 0.0
         # Boss fights phase the bunkers out; ordinary waves keep them solid.
         self.shields_active = True
         self.shield_blink_left = 0.0
@@ -462,13 +483,22 @@ class Game(RenderMixin):
         self.wave_intro_time = self.wave_intro_total
         self.wave_intro_title = f"WAVE {self.wave}"
         self.wave_intro_boss = boss
+        self.wave_intro_detail = ""
         if boss:
             self.wave_intro_subtitle = "CAPITAL SHIP INBOUND"
         elif cleared:
-            self.wave_intro_subtitle = "WAVE CLEAR   +100"
+            medal = self.last_wave_medal
+            if medal:
+                self.wave_intro_subtitle = (
+                    f"WAVE CLEAR · {medal.upper()} MEDAL "
+                    f"+{100 + self.last_wave_bonus}")
+            else:
+                self.wave_intro_subtitle = "WAVE CLEAR · +100"
+            self.wave_intro_detail = self.last_wave_detail
         else:
             self.wave_intro_subtitle = "DEFEND THE LINE"
-        self.wave_intro_bonus = 100 if cleared else 0
+        self.wave_intro_bonus = (100 + self.last_wave_bonus
+                                 if cleared else 0)
         # Use the frozen intro to paint the cover for the following wave.
         if self.cover_prefetcher is not None:
             self.cover_prefetcher.start_next()
@@ -508,6 +538,7 @@ class Game(RenderMixin):
             # The wave card is the player's breather between fights.
             return
         dt = min(dt, 1 / 30)  # keep physics sane after a window stall
+        self.wave_elapsed += dt
 
         self.update_player(dt, move, fire)
         self.update_bullets(dt)
@@ -1003,10 +1034,9 @@ class Game(RenderMixin):
         self.ufo = None
         self.ufo_timer = UFO_RESPAWN + self.rng.uniform(-3.0, 3.0)
         self.shots_hit += 1
-        self.score += ufo.points
+        points, combo = self.score_kill(ufo.points)
         self.add_shake(SHAKE_UFO)
-        combo = self.register_kill()
-        label = f"+{ufo.points}" + (f"  ×{combo}" if combo > 1 else "")
+        label = f"+{points}" + (f"  ×{combo}" if combo > 1 else "")
         self.spawn_popup(ufo.x + UFO_W / 2, ufo.y, label, UFO_LIGHT)
         self.explode(ufo.x + UFO_W / 2, ufo.y + UFO_H / 2,
                      [UFO_COLOR, UFO_LIGHT, (255, 255, 255)], sound="wail")
@@ -1083,13 +1113,14 @@ class Game(RenderMixin):
         keep = []
         for b in self.player_bullets:
             if rect.colliderect(b.sweep_rect()):
-                killed = True
-                self.shots_hit += 1
-                self.score += d.value
-                combo = self.register_kill()
-                label = f"+{d.value}" + (f"  ×{combo}" if combo > 1 else "")
-                self.spawn_popup(d.x + d.size / 2, d.y, label,
-                                 (d.palette or [(255, 255, 255)])[0])
+                if not killed:
+                    killed = True
+                    self.shots_hit += 1
+                    points, combo = self.score_kill(d.value)
+                    label = (f"+{points}"
+                             + (f"  ×{combo}" if combo > 1 else ""))
+                    self.spawn_popup(d.x + d.size / 2, d.y, label,
+                                     (d.palette or [(255, 255, 255)])[0])
             else:
                 keep.append(b)
         self.player_bullets = keep
@@ -1281,11 +1312,9 @@ class Game(RenderMixin):
             else:
                 hit.alive = False
                 self.shots_hit += 1
-                points = ROW_POINTS[hit.row]
-                self.score += points
+                points, combo = self.score_kill(ROW_POINTS[hit.row])
                 self.play("hit")
                 self.spawn_debris(hit)
-                combo = self.register_kill()
                 label = f"+{points}" + (f"  ×{combo}" if combo > 1 else "")
                 self.spawn_popup(hit.x + ALIEN_W / 2, hit.y,
                                  label,
@@ -1356,9 +1385,24 @@ class Game(RenderMixin):
         """Extend the kill chain and return its new length."""
         self.combo = (self.combo + 1 if self.combo_time > 0 else 1)
         self.combo_time = COMBO_WINDOW
+        self.best_chain = max(self.best_chain, self.combo)
+        self.wave_best_chain = max(self.wave_best_chain, self.combo)
         if self.combo >= 2:
             self.play(f"combo{min(8, self.combo)}")
         return self.combo
+
+    def score_kill(self, base: int) -> tuple[int, int]:
+        """Register a kill and award *base* multiplied by the live chain.
+
+        The multiplier is capped so a single long chain cannot run away with
+        the leaderboard, and boss payouts remain fixed rather than chained.
+        Returns ``(awarded_points, chain_length)``.
+        """
+        combo = self.register_kill()
+        multiplier = min(CHAIN_MAX_MULTIPLIER, combo)
+        points = base * multiplier
+        self.score += points
+        return points, combo
 
     def spawn_popup(self, x: float, y: float, text: str,
                     colour: tuple[int, int, int]) -> None:
@@ -1437,7 +1481,29 @@ class Game(RenderMixin):
             "avatars": self.avatars_killed,
         }
 
-    def score_entry(self) -> dict[str, float]:
+    def run_grade(self) -> str:
+        """A letter grade combining score, accuracy, cover and chains."""
+        stats = self.run_stats()
+        score_part = min(40.0, self.score / 400.0)
+        accuracy_part = stats["accuracy"] * 0.20
+        bunker_part = (100.0 - stats["bunker"]) * 0.10
+        chain_part = min(15.0, self.best_chain * 1.5)
+        medal_points = (self.gold_medals * 3
+                        + self.silver_medals * 2
+                        + self.bronze_medals)
+        medal_part = min(15.0, medal_points * 1.5)
+        total = score_part + accuracy_part + bunker_part + chain_part + medal_part
+        if total >= 85.0:
+            return "S"
+        if total >= 70.0:
+            return "A"
+        if total >= 50.0:
+            return "B"
+        if total >= 30.0:
+            return "C"
+        return "D"
+
+    def score_entry(self) -> dict[str, float | str]:
         stats = self.run_stats()
         return {
             "score": self.score,
@@ -1445,6 +1511,7 @@ class Game(RenderMixin):
             "avatars": stats["avatars"],
             "bunker": stats["bunker"],
             "accuracy": stats["accuracy"],
+            "grade": self.run_grade(),
         }
 
     def record_score(self) -> None:
@@ -1454,9 +1521,44 @@ class Game(RenderMixin):
         self.pending_record = False
         self.last_rank = self.leaderboard.add(self.score_entry())
 
+    def evaluate_wave(self) -> tuple[str, int, str]:
+        """Grade the wave that just ended and return (medal, bonus, detail)."""
+        current_cells = sum(s.alive_cells() for s in self.shields)
+        lost = max(0, self.wave_start_bunker_cells - current_cells)
+        start_cells = max(1, self.wave_start_bunker_cells)
+        lost_fraction = lost / start_cells
+        lives_lost = max(0, self.wave_start_lives - self.lives)
+        if lives_lost == 0 and lost == 0:
+            medal = "gold"
+        elif (lives_lost == 0
+              and lost_fraction <= WAVE_MEDAL_SILVER_LOSS):
+            medal = "silver"
+        elif lives_lost == 0:
+            medal = "bronze"
+        else:
+            medal = ""
+        bonus = WAVE_MEDAL_BONUSES.get(medal, 0)
+        shots = self.shots_fired - self.wave_start_shots
+        hits = self.shots_hit - self.wave_start_hits
+        accuracy = (100.0 * hits / shots) if shots else 100.0
+        detail = (f"ACC {accuracy:.0f}%    "
+                  f"BEST ×{max(1, self.wave_best_chain)}    "
+                  f"{self.wave_elapsed:.1f}s")
+        return medal, bonus, detail
+
     def next_wave(self) -> None:
+        medal, bonus, detail = self.evaluate_wave()
+        self.last_wave_medal = medal
+        self.last_wave_bonus = bonus
+        self.last_wave_detail = detail
+        if medal == "gold":
+            self.gold_medals += 1
+        elif medal == "silver":
+            self.silver_medals += 1
+        elif medal == "bronze":
+            self.bronze_medals += 1
         self.wave += 1
-        self.score += 100
+        self.score += 100 + bonus
         self.play("wave")
         self.spawn_wave()
         self.begin_wave_intro(cleared=True)

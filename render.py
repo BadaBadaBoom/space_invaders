@@ -19,6 +19,7 @@ from config import (
     BOSS_H,
     BOSS_LIGHT,
     BOSS_W,
+    CHAIN_MAX_MULTIPLIER,
     COLS,
     COMBO_WINDOW,
     COVER_FADE_TIME,
@@ -330,7 +331,8 @@ class RenderMixin:
         elapsed = total - remaining
         fade = min(1.0, elapsed / 0.16, remaining / 0.24)
         alpha = int(255 * max(0.0, fade))
-        band_h = 96
+        detail = getattr(self, "wave_intro_detail", "")
+        band_h = 112 if detail else 96
         top = HEIGHT // 2 - band_h // 2
         band = pygame.Surface((WIDTH, band_h), pygame.SRCALPHA)
         band.fill((8, 10, 24, int(190 * fade)))
@@ -353,6 +355,11 @@ class RenderMixin:
         subtitle.set_alpha(alpha)
         surface.blit(subtitle, (WIDTH // 2 - subtitle.get_width() // 2,
                                 top + 68))
+        if detail:
+            line = self.font_tiny.render(detail, True, UI_DIM)
+            line.set_alpha(alpha)
+            surface.blit(line, (WIDTH // 2 - line.get_width() // 2,
+                                top + 90))
 
     def draw(self, surface: pygame.Surface) -> None:
         self.draw_background(surface)
@@ -958,8 +965,10 @@ class RenderMixin:
                 chain_colour = (255, 120, 140)
             else:
                 chain_colour = (255, 220, 120)
-            chain = self.text(self.font_tiny, f"CHAIN {self.combo}",
-                              chain_colour)
+            chain = self.text(
+                self.font_tiny,
+                f"CHAIN {self.combo}  ×{min(CHAIN_MAX_MULTIPLIER, self.combo)}",
+                chain_colour)
             surface.blit(chain, (132, 43))
             track = pygame.Rect(132, 59, chain.get_width(), 3)
             pygame.draw.rect(surface, (42, 38, 54), track)
@@ -1022,6 +1031,7 @@ class RenderMixin:
 
         columns = (
             ("RANK", 80),
+            ("GRADE", 250),
             ("SCORE", 310),
             ("WAVE", 390),
             ("AVATARS", 480),
@@ -1067,6 +1077,7 @@ class RenderMixin:
                     surface.blit(tag, (96 + name_text.get_width() + 7, y + 2))
                 values = (
                     (f"{rank}", 80),
+                    (str(entry.get("grade") or "—"), 250),
                     (f"{int(entry['score'])}", 310),
                     (f"{int(entry['wave'])}", 390),
                     (f"{int(entry['avatars'])}", 480),
@@ -1390,7 +1401,9 @@ class RenderMixin:
         stats = self.run_stats()
         title = self.text(self.font_big, "GAME OVER", (255, 110, 130))
         score = self.text(
-            self.font_mid, f"SCORE {self.score}   WAVE {self.wave}", UI_COLOR)
+            self.font_mid,
+            f"SCORE {self.score}   WAVE {self.wave}   GRADE {self.run_grade()}",
+            UI_COLOR)
         line = self.text(
             self.font_small,
             f"AVATARS KILLED {stats['avatars']}    "
