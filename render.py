@@ -51,9 +51,13 @@ from config import (
     ROW_COLORS,
     SCORES_DIM,
     SHIELD_TOP_COLOR,
+    SHIELDER_COLOR,
     SHAKE_BANNER,
     SHAKE_DECAY,
     SHAKE_MAX,
+    TURRET_AIM_TIME,
+    TURRET_BULLET_COLOR,
+    TURRET_CORE_COLOR,
     UFO_COLOR,
     UFO_H,
     UFO_LIGHT,
@@ -61,6 +65,7 @@ from config import (
     UI_COLOR,
     UI_DIM,
     UI_RECORD,
+    WAVE_SCRIPT_SHORT,
     WIDTH,
 )
 from entities import Alien
@@ -373,6 +378,7 @@ class RenderMixin:
             self.draw_bullets(surface)
             self.draw_powerups(surface)
             self.draw_player(surface)
+            self.draw_turret_targets(surface)
             self.draw_debris(surface)
             self.draw_popups(surface)
             self.draw_hud(surface)
@@ -421,6 +427,73 @@ class RenderMixin:
             if a.diving:
                 self.draw_dive_flame(surface, a, x, y)
             self.draw_alien_sprite(surface, x, y, color, frame, look)
+            if a.role == "shielder" and a.armor > 0:
+                self.draw_shielder_plate(surface, x, y)
+            elif a.role == "turret":
+                self.draw_turret_marker(surface, a, x, y)
+
+    def draw_shielder_plate(self, surface: pygame.Surface,
+                            x: int, y: int) -> None:
+        """A bright frontal frame that visibly dies with the shield."""
+        base = y + ALIEN_H - 1
+        pygame.draw.line(surface, SHIELDER_COLOR,
+                         (x + 2, base - 8), (x + 2, base), 2)
+        pygame.draw.line(surface, SHIELDER_COLOR,
+                         (x + ALIEN_W - 2, base - 8),
+                         (x + ALIEN_W - 2, base), 2)
+        pygame.draw.line(surface, SHIELDER_COLOR,
+                         (x + 2, base), (x + ALIEN_W - 2, base), 2)
+        pygame.draw.line(surface, (226, 252, 255),
+                         (x + 6, base - 1), (x + ALIEN_W - 6, base - 1), 1)
+
+    def draw_turret_marker(self, surface: pygame.Surface, alien: Alien,
+                           x: int, y: int) -> None:
+        """Corner brackets mark a turret; a hot outline shows it is charging."""
+        if alien.charge <= 0:
+            self._turret_brackets(surface, x, y, TURRET_BULLET_COLOR)
+            return
+        progress = 1.0 - max(0.0, alien.charge) / TURRET_AIM_TIME
+        colour = (255, int(162 + 62 * progress), int(84 + 58 * progress))
+        pygame.draw.rect(surface, colour,
+                         (x - 3, y - 3, ALIEN_W + 6, ALIEN_H + 6), 2,
+                         border_radius=6)
+        pygame.draw.circle(surface, TURRET_CORE_COLOR,
+                           (x + ALIEN_W // 2, y + ALIEN_H // 2), 2)
+
+    def _turret_brackets(self, surface: pygame.Surface, x: int, y: int,
+                         colour: tuple[int, int, int]) -> None:
+        """Four short L-corners: a quiet role tag readable at 34 x 24."""
+        left, right = x - 2, x + ALIEN_W + 1
+        top, bottom = y - 2, y + ALIEN_H + 1
+        arm = 5
+        for px, py, dx, dy in (
+            (left, top, 1, 1),
+            (right, top, -1, 1),
+            (left, bottom, 1, -1),
+            (right, bottom, -1, -1),
+        ):
+            pygame.draw.line(surface, colour, (px, py), (px + dx * arm, py), 1)
+            pygame.draw.line(surface, colour, (px, py), (px, py + dy * arm), 1)
+
+    def draw_turret_targets(self, surface: pygame.Surface) -> None:
+        """Charging turrets mark the locked point over the ship."""
+        for alien in self.aliens:
+            if not alien.alive or alien.role != "turret" or alien.charge <= 0:
+                continue
+            progress = 1.0 - max(0.0, alien.charge) / TURRET_AIM_TIME
+            tx, ty = int(alien.aim_x), int(alien.aim_y)
+            arm = 6 + int(5 * progress)
+            colour = TURRET_BULLET_COLOR
+            pygame.draw.circle(surface, colour, (tx, ty), arm, 1)
+            pygame.draw.line(surface, colour,
+                             (tx - arm - 4, ty), (tx - arm + 1, ty), 1)
+            pygame.draw.line(surface, colour,
+                             (tx + arm - 1, ty), (tx + arm + 4, ty), 1)
+            pygame.draw.line(surface, colour,
+                             (tx, ty - arm - 4), (tx, ty - arm + 1), 1)
+            pygame.draw.line(surface, colour,
+                             (tx, ty + arm - 1), (tx, ty + arm + 4), 1)
+            pygame.draw.circle(surface, TURRET_CORE_COLOR, (tx, ty), 2)
 
     def draw_dive_flame(self, surface: pygame.Surface, alien: Alien,
                         x: int, y: int) -> None:
@@ -722,7 +795,9 @@ class RenderMixin:
             surface.blit(glow, (r.x - 4, r.y - 4))
         for b in self.alien_bullets:
             r = b.rect()
-            pygame.draw.rect(surface, ALIEN_BULLET_COLOR, r, border_radius=3)
+            colour = (TURRET_BULLET_COLOR if b.kind == "turret"
+                      else ALIEN_BULLET_COLOR)
+            pygame.draw.rect(surface, colour, r, border_radius=3)
 
     def _powerup_sprite(self, kind: str,
                         colour: tuple[int, int, int]) -> pygame.Surface:
@@ -914,9 +989,18 @@ class RenderMixin:
         surface.blit(score_text, (LEFT_WALL, score_y))
         wave = self.text(self.font_small, f"WAVE {self.wave}", UI_DIM)
         surface.blit(wave, (WIDTH // 2 - wave.get_width() // 2, 24))
-        if self.music_genre:
-            label = self.text(self.font_small, f"({self.music_genre})",
-                              (80, 88, 130))
+        script = WAVE_SCRIPT_SHORT.get(
+            getattr(self, "wave_script", ""), "")
+        if script and self.music_genre:
+            tag_text = f"{script} · ({self.music_genre})"
+        elif script:
+            tag_text = script
+        elif self.music_genre:
+            tag_text = f"({self.music_genre})"
+        else:
+            tag_text = ""
+        if tag_text:
+            label = self.text(self.font_small, tag_text, (80, 88, 130))
             surface.blit(label, (WIDTH // 2 - label.get_width() // 2, 44))
         if getattr(self, "invincible", False):
             label = self.text(self.font_tiny, "INVINCIBLE", (255, 120, 140))
@@ -932,8 +1016,14 @@ class RenderMixin:
             cell = 4
             x = LEFT_WALL + a.col * (cell + 1)
             y = 45 + a.row * (cell + 1)
-            colour = (ROW_COLORS[a.row % len(ROW_COLORS)] if a.alive
-                      else (40, 44, 68))
+            if not a.alive:
+                colour = (40, 44, 68)
+            elif a.role == "turret":
+                colour = TURRET_BULLET_COLOR
+            elif a.role == "shielder":
+                colour = SHIELDER_COLOR
+            else:
+                colour = ROW_COLORS[a.row % len(ROW_COLORS)]
             pygame.draw.rect(surface, colour, (x, y, cell, 3))
 
         # Dash readiness: four chevrons fill back up as the burst recharges.

@@ -49,6 +49,7 @@ from config import (
     LEADERBOARD_ROWS,
     LEFT_WALL,
     MUZZLE_FLASH_TIME,
+    PINCER_GAP,
     PLAYER_BULLET_SPEED,
     PLAYER_FIRE_COOLDOWN,
     PLAYER_H,
@@ -69,7 +70,10 @@ from config import (
     SHIELD_COLS,
     SHIELD_ROWS,
     SHIELD_Y,
+    SHIELDER_ARMOR,
+    SHIELDER_POINTS_BONUS,
     SHIELDS,
+    SIEGE_FIRE_SCALE,
     SHAKE_DRIFTER,
     SHAKE_LIFE_LOST,
     SHAKE_MAX,
@@ -77,6 +81,12 @@ from config import (
     SHAKE_BANNER,
     SHAKE_BOSS_RAGE,
     SHAKE_UFO,
+    TURRET_AIM_TIME,
+    TURRET_COLS,
+    TURRET_FIRE_MAX,
+    TURRET_FIRE_MIN,
+    TURRET_POINTS_BONUS,
+    TURRET_WAVE_SCALE,
     UFO_FIRST_DELAY,
     UFO_POINTS,
     UFO_RESPAWN,
@@ -87,6 +97,8 @@ from config import (
     WAVE_INTRO_BOSS_TIME,
     WAVE_INTRO_TIME,
     WAVE_MEDAL_BONUSES,
+    WAVE_SCRIPT_DETAILS,
+    WAVE_SCRIPT_SHORT,
     WIDTH,
 )
 from deps import metal, np
@@ -113,6 +125,7 @@ def selftest(seconds: float) -> int:
 
     check_shields(scores)
     check_flow()
+    check_wave_scripts()
     check_scoring()
     check_invincible()
     check_help()
@@ -270,6 +283,103 @@ def check_flow() -> None:
     game.update_feedback(GAMEOVER_FADE)
     assert game.game_over_time == GAMEOVER_FADE
     assert game.article_input_lock == 0.0
+
+
+def check_wave_scripts() -> None:
+    """Pincer, turret and siege waves add readable, bounded new threats."""
+    game = Game(seed=81)
+    game.start()
+    assert game.wave_script == ""
+    assert all(a.role == "grunt" and a.armor == 0
+               for a in game.aliens), "wave 1 stopped being classic"
+
+    # Pincer: a wide central corridor with a shielder guarding each side.
+    game.wave = 2
+    game.spawn_wave()
+    assert game.wave_script == "pincer"
+    assert len(game.alive_aliens()) == COLS * ROWS
+    left = next(a for a in game.aliens if a.col == COLS // 2 - 1)
+    right = next(a for a in game.aliens if a.col == COLS // 2)
+    gap = right.x - (left.x + ALIEN_W)
+    assert gap == PINCER_GAP, f"pincer gap was {gap}, expected {PINCER_GAP}"
+    shielders = [a for a in game.aliens if a.role == "shielder"]
+    assert len(shielders) == 2
+    assert all(a.armor == SHIELDER_ARMOR for a in shielders)
+    assert all(a.row == ROWS - 1 for a in shielders)
+    game.draw(game.canvas)
+
+    # A shielder absorbs the first hit, then dies normally for a bonus.
+    target = shielders[0]
+    target.x, target.y = 400, 300
+    game.score = 0
+    game.shots_fired = 2
+    game.shots_hit = 0
+    game.combo = 0
+    game.combo_time = 0.0
+    game.player_bullets = [Bullet(target.x + 4, target.y + 4,
+                                  -PLAYER_BULLET_SPEED, True)]
+    game.check_collisions()
+    assert target.alive and target.armor == 0, "shield did not absorb one hit"
+    assert game.score == 0 and game.shots_hit == 1
+    game.player_bullets = [Bullet(target.x + 4, target.y + 4,
+                                  -PLAYER_BULLET_SPEED, True)]
+    game.check_collisions()
+    assert not target.alive, "the second hit did not kill the shielder"
+    assert game.score == ROW_POINTS[target.row] + SHIELDER_POINTS_BONUS
+    assert game.shots_hit == 2
+
+    # Turret nest: back-row turrets lock on, telegraph, then fire diagonally.
+    game.wave = 3
+    game.spawn_wave()
+    assert game.wave_script == "turret"
+    turrets = [a for a in game.aliens if a.role == "turret"]
+    assert len(turrets) == len(TURRET_COLS)
+    assert all(a.row == 0 for a in turrets)
+    game.wave_intro_time = 0.0
+    game.player.x = LEFT_WALL
+    game.alien_bullets = []
+    game.turret_timer = 0.0
+    game.update_turrets(1 / 60)
+    charging = [a for a in turrets if a.charge > 0]
+    assert len(charging) == 1, "turret never began its lock"
+    assert charging[0].aim_x == game.player.center_x
+    game.draw(game.canvas)      # lock ring and target reticle paint
+    game.update_turrets(TURRET_AIM_TIME + 0.01)
+    aimed = [b for b in game.alien_bullets if b.kind == "turret"]
+    assert len(aimed) == 1, "turret never fired"
+    shot = aimed[0]
+    assert shot.vx < 0 and shot.vy > 0, "turret shot was not aimed at the ship"
+    assert (TURRET_FIRE_MIN * TURRET_WAVE_SCALE
+            <= game.turret_timer
+            <= TURRET_FIRE_MAX * TURRET_WAVE_SCALE)
+
+    # Siege waves keep the classic cast but shorten the ordinary fire timer.
+    game.wave = 4
+    game.spawn_wave()
+    assert game.wave_script == "siege"
+    assert all(a.role == "grunt" for a in game.aliens)
+    assert game.alien_fire_scale() == SIEGE_FIRE_SCALE
+    game.draw(game.canvas)
+
+    # Boss waves stay script-free, and the cycle resumes afterwards.
+    game.wave = 5
+    game.spawn_wave()
+    assert game.boss is not None and game.wave_script == ""
+    assert game.wave_script_for(6) == "pincer"
+    assert game.wave_script_for(7) == "turret"
+    assert game.wave_script_for(8) == "siege"
+
+    # Every script names itself on the intro card, and the title still fits.
+    for wave, script in ((2, "pincer"), (3, "turret"), (4, "siege")):
+        game.wave = wave
+        game.spawn_wave()
+        game.begin_wave_intro(cleared=False)
+        assert WAVE_SCRIPT_SHORT[script] in game.wave_intro_title
+        assert game.wave_intro_detail == WAVE_SCRIPT_DETAILS[script]
+        title = game.font_big.render(game.wave_intro_title, True,
+                                     (255, 255, 255))
+        assert title.get_width() <= WIDTH - 24, (
+            f"{game.wave_intro_title!r} is too wide for the card")
 
 
 def check_scoring() -> None:

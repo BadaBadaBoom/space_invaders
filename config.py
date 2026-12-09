@@ -41,6 +41,34 @@ FORMATION_BASE_SPEED = 32.0     # px/s at full strength on wave 1
 FORMATION_SPEED_RAMP = 0.16     # speed gained per wave
 FORMATION_THINNING_SPEED = 150.0  # extra px/s as the fleet thins
 
+# Wave scripts: named variations cycle on non-boss waves from wave 2.
+WAVE_SCRIPT_CYCLE = ("pincer", "turret", "siege")
+WAVE_SCRIPT_SHORT = {
+    "pincer": "PINCER",
+    "turret": "TURRET NEST",
+    "siege": "BUNKER SIEGE",
+}
+WAVE_SCRIPT_DETAILS = {
+    "pincer": "SHIELDERS HOLD THE CORRIDOR",
+    "turret": "TURRETS LOCK ON · KEEP MOVING",
+    "siege": "HEAVY FIRE · PROTECT THE BUNKERS",
+}
+PINCER_GAP = 54                 # central corridor between the two wings
+TURRET_ROW = 0                  # turrets sit in the back row
+TURRET_COLS = (1, 4, 6)
+TURRET_FIRE_MIN, TURRET_FIRE_MAX = 2.6, 4.2
+TURRET_AIM_TIME = 0.55          # telegraph before an aimed turret shot
+TURRET_BULLET_SPEED = 300.0
+TURRET_WAVE_SCALE = 0.72        # turret shot interval multiplier (lower = faster)
+TURRET_POINTS_BONUS = 10
+SHIELDER_ARMOR = 1              # extra hits a shielder absorbs
+SHIELDER_POINTS_BONUS = 15
+SIEGE_FIRE_SCALE = 0.65         # alien fire interval multiplier on siege waves
+
+TURRET_BULLET_COLOR = (255, 176, 92)
+TURRET_CORE_COLOR = (255, 224, 150)
+SHIELDER_COLOR = (140, 235, 255)
+
 PLAYER_BULLET_SPEED = 620.0
 ALIEN_BULLET_SPEED = 250.0
 PLAYER_FIRE_COOLDOWN = 0.22

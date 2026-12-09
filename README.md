@@ -303,6 +303,33 @@ divers are gone, and dives stop entirely once the wave is down to eight
 aliens. The gap between groups tightens as the waves climb, and a short high
 chirp marks each launch.
 
+## Enemy archetypes and wave scripts
+
+Wave 1 is the clean classic formation. From wave 2 onward, non-boss waves
+rotate through three scripts, announced on the intro card and tagged under the
+wave number while you play. Boss waves do not consume a slot, so the cycle
+resumes after every capital ship.
+
+| Script | What changes |
+| --- | --- |
+| `PINCER` | The fleet opens a 54 px corridor down the middle. Two **shielders** hold the inner front corners. |
+| `TURRET NEST` | Three back-row **turrets** lock on with a 0.55 s orange reticle, then fire an aimed amber bolt at where the ship was. |
+| `BUNKER SIEGE` | The classic cast fires much more often: ordinary fire intervals are multiplied by 0.65. |
+
+Three archetypes share the same silhouette language:
+
+| Archetype | Look | Behaviour | Points |
+| --- | --- | --- | --- |
+| Grunt | row-coloured invader | classic march and straight-down fire | row value |
+| Turret | orange core and lock ring | aimed shots, one charging at a time | row value + 10 |
+| Shielder | cyan frontal plate | absorbs one hit; the plate disappears, then the second hit kills | row value + 15 |
+
+The turret's reticle is locked when the charge begins, so moving after the
+lock dodges the shot. Turret shots can still hit a bunker on the way down.
+Armour hits count as shots on target but do not start or extend a kill chain;
+only the killing hit scores and chains. The fleet map in the HUD tints turrets
+orange and shielders cyan, so you can find them after the intro card is gone.
+
 ## Power-ups
 
 Roughly one alien kill in fourteen leaves a capsule falling at 95 px/s. Catch
@@ -475,6 +502,9 @@ present loop roughly halved, with the draw pass about twice as fast.
 - **Dive-bombers** (see below): every few seconds a group of aliens peels out
   of the formation, leaves a burning trail and swoops at you, steering as it
   falls; the group grows from one to five as the waves climb
+- **Enemy archetypes and wave scripts** (see below): wave 1 stays classic;
+  later non-boss waves rotate a pincer corridor guarded by shielders, a turret
+  nest with telegraphed aimed shots, and a bunker siege with heavier fire
 - **Power-up capsules**: some alien kills drop a falling capsule for rapid
   fire, triple shot or a bunker repair
 - **A boss every fifth wave**: a warning card, a slide-in entrance, a
@@ -625,7 +655,10 @@ all three volleys, damage, ghost health,
 the overdrive trigger, kamikaze summons, phasing bunkers that keep their
 damage, kill payout and victory pause), the dash (double-tap
 window, burst over held input, wall clamp, cooldown, invulnerability and
-dash-through kills), the flow beats (wave cards freeze and release the sim, the
+dash-through kills), the wave scripts (the pincer gap and its shielders,
+shield armour absorbing exactly one hit, the turret lock and aimed shot, the
+siege fire multiplier, script-free boss waves, and intro-card title fit), the
+flow beats (wave cards freeze and release the sim, the
 `+100` bonus lands after the card, the death burst and red vignette fire, the
 game-over card fades in, and the pause summary paints), the invincibility test
 toggle (enemy bullets pass through, badge collisions and the landing line
@@ -685,6 +718,13 @@ and `UFO_POINTS` in `config.py`.
 Dive-bombers use `DIVE_FIRST_DELAY`, `DIVE_INTERVAL`, `DIVE_MIN_ALIVE`,
 `DIVE_MAX_GROUP`, `DIVE_SPEED_X`, `DIVE_START_VY`/`MAX_VY`, `DIVE_ACCEL` and
 `DIVE_TURN`.
+
+Wave scripts use `WAVE_SCRIPT_CYCLE` and `WAVE_SCRIPT_*` for their names and
+labels, `PINCER_GAP` for the corridor, `TURRET_ROW`/`TURRET_COLS` for the nest,
+`TURRET_FIRE_MIN`/`MAX`, `TURRET_AIM_TIME`, `TURRET_BULLET_SPEED` and
+`TURRET_WAVE_SCALE` for the lock and shot, `TURRET_POINTS_BONUS`,
+`SHIELDER_ARMOR` and `SHIELDER_POINTS_BONUS` for the archetypes, and
+`SIEGE_FIRE_SCALE` for the siege cadence.
 
 Power-up capsules use `POWERUP_DROP_CHANCE`, `POWERUP_FALL_SPEED`,
 `POWERUP_RAPID_SCALE`/`TIME`, `POWERUP_TRIPLE_TIME`, and the

@@ -39,6 +39,7 @@ class Bullet:
     vx: float = 0.0
     prev_x: float = 0.0
     prev_y: float = -1.0
+    kind: str = "normal"     # "normal" enemy fire or "turret" aimed fire
 
     @property
     def width(self) -> int:
@@ -78,6 +79,11 @@ class Alien:
     diving: bool = False
     vx: float = 0.0
     vy: float = 0.0
+    role: str = "grunt"      # "grunt", "turret", or "shielder"
+    armor: int = 0           # extra shield hits before the alien dies
+    charge: float = 0.0      # turret aim telegraph, seconds left
+    aim_x: float = 0.0
+    aim_y: float = 0.0
 
     def rect(self) -> pygame.Rect:
         return pygame.Rect(int(self.x), int(self.y), ALIEN_W, ALIEN_H)
