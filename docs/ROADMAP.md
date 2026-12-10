@@ -15,6 +15,7 @@ Status after the December 2026 feature pass.
 - Achievements and cosmetic ship palettes
 - Headless CI and checked-in play-test/soak bot
 - Installable package and `space-invaders` console entry point
+- Tag-driven GitHub release workflow for wheel/sdist artifacts
 - FPS benchmark tool; normal render path measured at 166-209 fps uncapped on eDP-1
 - One scored Daily attempt per date, practice runs and consecutive-day streaks
 
@@ -41,8 +42,7 @@ Status after the December 2026 feature pass.
 ### 4. Distribution
 - PyInstaller/AppImage build for Linux.
 - Optional Windows build.
-- GitHub Release workflow with checksums and changelog.
-- Version string and in-game version label.
+- Release checksums and in-game version label.
 
 ### 5. Online / sharing
 - Optional global leaderboard with a backend and privacy policy.

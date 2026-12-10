@@ -119,7 +119,9 @@ space-invaders
 ```
 
 Build a wheel/sdist with `python -m build` (or `uv build`). The package includes
-all game modules and the `space-invaders` entry point.
+all game modules and the `space-invaders` entry point. Pushing a `v*` tag runs
+the release workflow, builds the wheel/sdist and attaches them to a GitHub
+release with generated release notes.
 
 The music needs **numpy**; without it the game still runs, with sound effects
 and painted backdrops, but no soundtrack.

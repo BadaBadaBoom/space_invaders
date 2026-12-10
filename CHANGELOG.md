@@ -47,6 +47,7 @@
 - Checked-in invincible play-test/soak bot in `tools/playtest_bot.py`.
 - Checked-in FPS benchmark in `tools/fps_check.py`.
 - Installable `pyproject.toml` with a `space-invaders` console entry point.
+- Tag-driven GitHub release workflow for wheels and sdists.
 - README screenshots, roadmap and CI badge.
 - Public-domain release under The Unlicense.
 - Private vulnerability reporting guidance and `SECURITY.md`.
