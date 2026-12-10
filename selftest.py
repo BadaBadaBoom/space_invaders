@@ -736,6 +736,14 @@ def check_help() -> None:
     game.cycle_help_page(-1)
     assert game.help_page == len(HELP_PAGES) - 1
 
+    # The field-guide artwork is cached and non-empty.
+    assert game.enemy_help_icon("grunt") is game.enemy_help_icon("grunt")
+    assert game.enemy_help_icon("turret").get_height() > ALIEN_H
+    assert game.wave_help_icon("pincer").get_size() == (48, 40)
+    assert game.wave_help_icon("convoy") is game.wave_help_icon("convoy")
+    assert game.boss_help_icon("hive").get_width() == 100
+    assert game.scoring_help_icon("grade") is game.scoring_help_icon("grade")
+
     for kind in POWERUP_KINDS:
         assert kind in POWERUP_LABELS and kind in POWERUP_COLORS
         icon = game._powerup_icon(kind)

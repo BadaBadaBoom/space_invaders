@@ -22,6 +22,7 @@ from config import (
     BOSS_LIGHT,
     BOSS_MODULE_COLORS,
     BOSS_MODULE_LABELS,
+    BOSS_MODULE_LAYOUTS,
     BOSS_MODULE_PLURALS,
     BOSS_W,
     BOMBER_COLOR,
@@ -216,6 +217,16 @@ class RenderMixin:
         palette = str(getattr(self, "settings", {}).get("palette", "classic"))
         return SHIP_PALETTES.get(palette, PLAYER_COLOR)
 
+    def _star_points(self, cx: float, cy: float,
+                     radius: float) -> list[tuple[float, float]]:
+        points = []
+        for step in range(10):
+            angle = -math.pi / 2 + step * math.pi / 5
+            r = radius if step % 2 == 0 else radius * 0.42
+            points.append((cx + math.cos(angle) * r,
+                           cy + math.sin(angle) * r))
+        return points
+
     def grade_rating(self, grade: str, star_size: int = 8) -> pygame.Surface:
         """A cached five-star rank display: D=1 through S=5."""
         grade = grade if grade in GRADE_COLORS else ""
@@ -236,13 +247,7 @@ class RenderMixin:
         for i in range(5):
             cx = star_size // 2 + i * (star_size + gap)
             cy = star_size // 2
-            points = []
-            for step in range(10):
-                angle = -math.pi / 2 + step * math.pi / 5
-                radius = (star_size * 0.48 if step % 2 == 0
-                          else star_size * 0.20)
-                points.append((cx + math.cos(angle) * radius,
-                               cy + math.sin(angle) * radius))
+            points = self._star_points(cx, cy, star_size * 0.48)
             if i < filled:
                 pygame.draw.polygon(rating, colour, points)
             else:
@@ -1757,6 +1762,165 @@ class RenderMixin:
             "FLY INTO OR SHOOT A CAPSULE TO COLLECT IT.", UI_DIM)
         surface.blit(note, (WIDTH // 2 - note.get_width() // 2, 492))
 
+    def enemy_help_icon(self, role: str) -> pygame.Surface:
+        """A cached mini portrait using the game's actual invader art."""
+        cache = getattr(self, "_help_enemy_icons", None)
+        if cache is None:
+            cache = {}
+            self._help_enemy_icons = cache
+        icon = cache.get(role)
+        if icon is not None:
+            return icon
+        row = {"grunt": 0, "turret": 0, "shielder": 3,
+               "commander": 0, "bomber": 2}.get(role, 0)
+        colour = ROW_COLORS[row % len(ROW_COLORS)]
+        icon = pygame.Surface((ALIEN_W + 12, ALIEN_H + 22),
+                              pygame.SRCALPHA)
+        x, y = 6, 12
+        dummy = Alien(col=0, row=row, x=0, y=0, role=role,
+                      drop_timer=1.0)
+        self.draw_alien_sprite(icon, x, y, colour, 0, alien_look(1))
+        if role == "shielder":
+            self.draw_shielder_plate(icon, x, y)
+        elif role == "turret":
+            self.draw_turret_marker(icon, dummy, x, y)
+        elif role == "commander":
+            self.draw_commander_marker(icon, x, y)
+        elif role == "bomber":
+            self.draw_bomber_marker(icon, dummy, x, y)
+        cache[role] = icon
+        return icon
+
+    def wave_help_icon(self, kind: str) -> pygame.Surface:
+        """A cached 48x40 motif for a wave script or mutator."""
+        cache = getattr(self, "_help_wave_icons", None)
+        if cache is None:
+            cache = {}
+            self._help_wave_icons = cache
+        icon = cache.get(kind)
+        if icon is not None:
+            return icon
+        icon = pygame.Surface((48, 40), pygame.SRCALPHA)
+        if kind == "pincer":
+            for row in range(3):
+                for col in range(3):
+                    y = 8 + row * 8
+                    pygame.draw.rect(icon, ROW_COLORS[1],
+                                     (4 + col * 7, y, 5, 4))
+                    pygame.draw.rect(icon, ROW_COLORS[2],
+                                     (28 + col * 7, y, 5, 4))
+        elif kind == "turret":
+            for x in (6, 20, 34):
+                pygame.draw.rect(icon, TURRET_BULLET_COLOR,
+                                 (x, 10, 10, 10), 2, border_radius=3)
+                pygame.draw.circle(icon, TURRET_CORE_COLOR,
+                                   (x + 5, 15), 2)
+        elif kind == "siege":
+            pygame.draw.rect(icon, (65, 190, 130),
+                             (5, 24, 38, 12), border_radius=5)
+            pygame.draw.rect(icon, (10, 30, 22), (16, 30, 16, 6),
+                             border_radius=3)
+            for x in (8, 20, 32):
+                pygame.draw.rect(icon, ALIEN_BULLET_COLOR,
+                                 (x, 4, 4, 11), border_radius=2)
+        elif kind == "frenzy":
+            for y in (8, 17, 26):
+                pygame.draw.lines(icon, (255, 110, 90), False,
+                                  ((8, y), (24, y + 6), (40, y)), 3)
+        elif kind == "overcharge":
+            bolt = ((25, 3), (10, 22), (21, 22), (15, 37),
+                    (39, 15), (27, 15))
+            pygame.draw.polygon(icon, (255, 225, 100), bolt)
+            pygame.draw.polygon(icon, (30, 24, 40), bolt, 1)
+        elif kind == "convoy":
+            pygame.draw.ellipse(icon, UFO_COLOR, (6, 9, 36, 10))
+            pygame.draw.ellipse(icon, (150, 194, 236), (17, 4, 14, 8))
+            pygame.draw.ellipse(icon, (255, 214, 120),
+                                (4, 8, 40, 12), 1)
+            pygame.draw.rect(icon, (150, 255, 195),
+                             (20, 27, 8, 9), border_radius=3)
+        cache[kind] = icon
+        return icon
+
+    def boss_help_icon(self, kind: str) -> pygame.Surface:
+        """A cached mini capital-ship portrait with its module markers."""
+        cache = getattr(self, "_help_boss_icons", None)
+        if cache is None:
+            cache = {}
+            self._help_boss_icons = cache
+        icon = cache.get(kind)
+        if icon is not None:
+            return icon
+        art = pygame.Surface((BOSS_W + 24, BOSS_H + 20), pygame.SRCALPHA)
+        x, y = 12, 6
+        if kind == "hive":
+            self._draw_hive_hull(art, x, y, BOSS_W, BOSS_H,
+                                 HIVE_COLOR, HIVE_DARK,
+                                 (176, 118, 70), HIVE_LIGHT)
+        elif kind == "dreadnought":
+            self._draw_dreadnought_hull(art, x, y, BOSS_W, BOSS_H,
+                                        DREAD_COLOR, DREAD_DARK,
+                                        (154, 184, 230), DREAD_LIGHT)
+        else:
+            self._draw_sentinel_hull(art, x, y, BOSS_W, BOSS_H,
+                                     BOSS_COLOR, BOSS_DARK,
+                                     (170, 110, 150), BOSS_LIGHT)
+        for module_kind, ox, oy, w, h in BOSS_MODULE_LAYOUTS.get(kind, ()):
+            pygame.draw.rect(art, BOSS_MODULE_COLORS[module_kind],
+                             (x + ox, y + oy, w, h), 2, border_radius=3)
+            pygame.draw.circle(art, (255, 255, 255),
+                               (x + ox + w // 2, y + oy + h // 2), 2)
+        icon = pygame.transform.smoothscale(art, (100, int(
+            100 * art.get_height() / art.get_width())))
+        cache[kind] = icon
+        return icon
+
+    def scoring_help_icon(self, key: str) -> pygame.Surface:
+        """A cached motif for a scoring or mode concept."""
+        cache = getattr(self, "_help_scoring_icons", None)
+        if cache is None:
+            cache = {}
+            self._help_scoring_icons = cache
+        icon = cache.get(key)
+        if icon is not None:
+            return icon
+        icon = pygame.Surface((30, 30), pygame.SRCALPHA)
+        if key == "chain":
+            pygame.draw.circle(icon, (255, 214, 120), (11, 15), 7, 2)
+            pygame.draw.circle(icon, (255, 214, 120), (19, 15), 7, 2)
+        elif key == "break":
+            pygame.draw.arc(icon, (255, 110, 120),
+                            (6, 6, 18, 18), 0.4, 2.8, 2)
+            pygame.draw.arc(icon, (255, 110, 120),
+                            (6, 6, 18, 18), 3.5, 5.9, 2)
+        elif key in ("gold", "silver", "bronze"):
+            colour = {"gold": (255, 225, 120),
+                      "silver": (220, 225, 240),
+                      "bronze": (230, 170, 120)}[key]
+            pygame.draw.polygon(icon, colour,
+                                self._star_points(15, 15, 11))
+        elif key == "grade":
+            for i in range(5):
+                pygame.draw.polygon(
+                    icon, (255, 225, 120),
+                    self._star_points(3 + i * 6, 15, 3))
+        elif key == "standard":
+            for i, colour in enumerate(ROW_COLORS):
+                pygame.draw.rect(icon, colour,
+                                 (3 + i * 6, 12, 5, 5))
+            pygame.draw.circle(icon, (255, 225, 120), (15, 7), 3)
+        elif key == "daily":
+            pygame.draw.rect(icon, (210, 230, 255),
+                             (5, 5, 20, 20), 1, border_radius=3)
+            pygame.draw.line(icon, (210, 230, 255), (5, 11), (25, 11), 1)
+            pygame.draw.rect(icon, (255, 214, 120), (15, 14, 6, 6))
+        elif key == "classic":
+            small = pygame.transform.smoothscale(
+                self.enemy_help_icon("grunt"), (26, 26))
+            icon.blit(small, (2, 2))
+        cache[key] = icon
+        return icon
+
     def _draw_help_enemies(self, surface: pygame.Surface, header) -> None:
         rows = (
             ((255, 105, 180), "GRUNT",
@@ -1773,15 +1937,16 @@ class RenderMixin:
         surface.blit(self.text(self.font_tiny, "ARCHETYPE", header),
                      (60, 122))
         surface.blit(self.text(self.font_tiny, "TELL / EFFECT / POINTS",
-                               header), (226, 122))
-        for i, (colour, name, description) in enumerate(rows):
+                               header), (250, 122))
+        for i, (colour, _name, description) in enumerate(rows):
             y = 152 + i * 48
-            pygame.draw.rect(surface, colour, (60, y, 14, 14),
-                             border_radius=3)
-            surface.blit(self.text(self.font_small, name, colour),
-                         (88, y - 2))
+            role = ("grunt", "turret", "shielder",
+                    "commander", "bomber")[i]
+            surface.blit(self.enemy_help_icon(role), (60, y - 12))
+            surface.blit(self.text(self.font_small, _name, colour),
+                         (114, y - 2))
             surface.blit(self.text(self.font_tiny, description, UI_COLOR),
-                         (226, y))
+                         (250, y))
         note = self.text(
             self.font_tiny,
             "TURRET RETICLES LOCK WHERE THE SHIP WAS. "
@@ -1811,14 +1976,15 @@ class RenderMixin:
         surface.blit(self.text(self.font_tiny, "SCRIPT / MUTATOR", header),
                      (60, 122))
         surface.blit(self.text(self.font_tiny, "WHAT CHANGES", header),
-                     (260, 122))
+                     (230, 122))
         for i, (colour, name, description) in enumerate(rows):
             y = 152 + i * 42
-            pygame.draw.rect(surface, colour, (60, y, 12, 12),
-                             border_radius=3)
-            surface.blit(self.text(self.font_tiny, name, colour), (84, y))
+            kind = ("pincer", "turret", "siege",
+                    "frenzy", "overcharge", "convoy")[i]
+            surface.blit(self.wave_help_icon(kind), (60, y - 10))
+            surface.blit(self.text(self.font_tiny, name, colour), (114, y))
             surface.blit(self.text(self.font_tiny, description, UI_COLOR),
-                         (260, y))
+                         (230, y))
         note = self.text(
             self.font_tiny,
             "BOSS WAVES SKIP SCRIPTS AND MUTATORS; THE ROTATION RESUMES AFTER.",
@@ -1842,19 +2008,19 @@ class RenderMixin:
         surface.blit(self.text(self.font_tiny, "CAPITAL SHIP", header),
                      (60, 122))
         surface.blit(self.text(self.font_tiny, "MODULES", header),
-                     (280, 122))
+                     (340, 122))
         surface.blit(self.text(self.font_tiny, "SIGNATURE ATTACKS", header),
-                     (406, 122))
+                     (430, 122))
         for i, (colour, name, modules, description) in enumerate(rows):
             y = 152 + i * 76
-            pygame.draw.rect(surface, colour, (60, y, 14, 14),
-                             border_radius=3)
+            kind = ("sentinel", "hive", "dreadnought")[i]
+            surface.blit(self.boss_help_icon(kind), (60, y - 18))
             surface.blit(self.text(self.font_small, name, colour),
-                         (84, y - 2))
+                         (170, y - 6))
             surface.blit(self.text(self.font_tiny, modules, UI_COLOR),
-                         (280, y))
+                         (340, y - 6))
             surface.blit(self.text(self.font_tiny, description, UI_DIM),
-                         (406, y))
+                         (170, y + 20))
         note = self.text(
             self.font_tiny,
             "MODULES ABSORB SHOTS FIRST, HAVE THEIR OWN HP BARS, PAY BONUS",
@@ -1878,16 +2044,17 @@ class RenderMixin:
             ("GOLD", "no lives lost and no bunker cells lost; +500"),
             ("SILVER", "no lives lost and ≤15% bunker loss; +250"),
             ("BRONZE", "no lives lost; +100"),
-            ("GRADE", "S/A/B/C/D from score, accuracy, bunker, chains, medals"),
+            ("GRADE", "five-star rating from score, accuracy, bunker, chains, medals"),
             ("STANDARD", "every current system; separate board"),
             ("DAILY", "fixed date seed; one board per local date"),
             ("CLASSIC", "formation/UFO/divers only; no bosses, capsules, dash or chains"),
         )
         for i, (key, description) in enumerate(lines):
             y = 128 + i * 34
-            surface.blit(self.text(self.font_tiny, key, header), (60, y))
+            surface.blit(self.scoring_help_icon(key.lower()), (60, y - 3))
+            surface.blit(self.text(self.font_tiny, key, header), (100, y))
             surface.blit(self.text(self.font_tiny, description, UI_COLOR),
-                         (190, y))
+                         (210, y))
         note = self.text(
             self.font_tiny,
             "BOSS PAYOUTS ARE FIXED; MODULE BONUSES DO NOT BUILD CHAINS.",

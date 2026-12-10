@@ -688,8 +688,9 @@ present loop roughly halved, with the draw pass about twice as fast.
 - Game over when you run out of lives **or** the formation reaches the landing line
 - Title, pause, and game-over screens: an attract-mode fleet and saucer
   behind the title, a pause card with score/wave/lives/accuracy, and a
-  game-over card that fades in over the death beat; a six-page field guide on
-  **H** covering controls, power-ups, enemies, waves, bosses and scoring; a
+  game-over card that fades in over the death beat; an illustrated six-page
+  field guide on **H** covering controls, power-ups, enemies, waves, bosses and
+  scoring; a
   persisted accessibility/settings card on **F2**; a starfield plus a fresh
   1960s cover backdrop each wave, crossfaded in; particle debris; procedural
   sound effects and a different music genre per wave
