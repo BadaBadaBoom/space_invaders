@@ -33,21 +33,14 @@ if str(ROOT) not in sys.path:
 from assets import make_pulp_background  # noqa: E402
 from config import (  # noqa: E402
     ALIEN_BULLET_SPEED,
-    ALIEN_H,
-    ALIEN_W,
     BOSS_H,
     BOSS_W,
     BOSS_Y,
-    FIELD_TOP,
-    FLOOR_Y,
     HEIGHT,
     LEFT_WALL,
     PLAYER_BULLET_SPEED,
-    PLAYER_H,
     PLAYER_W,
     RIGHT_WALL,
-    UFO_H,
-    UFO_W,
     UFO_Y,
     WIDTH,
 )
@@ -139,16 +132,17 @@ def stage_standard(board: Leaderboard) -> Game:
     game.wave = 8
     game.spawn_wave()
     game.wave_intro_time = 0.0
+    game.direction = 0          # hold the rack steady for the camera
     game.score = 18240
     game.lives = 3
     game.combo = 7
     game.combo_time = 1.2
     game.best_chain = 7
     game.wave_best_chain = 7
-    game.player.x = WIDTH / 2 - PLAYER_W / 2
-    game.player.rapid = 6.0
-    game.player.triple = 8.0
-    game.player.muzzle = 0.03
+    game.record_to_beat = 10 ** 9   # don't stop the scene for a record
+    game.player.x = 403
+    game.player.rapid = 8.0
+    game.player.triple = 10.0
 
     # Show every archetype marker in one frame: brackets, a shield plate,
     # a commander crown and a bomber's bay lights.
@@ -161,33 +155,29 @@ def stage_standard(board: Leaderboard) -> Game:
     turret.aim_x = game.player.x + PLAYER_W / 2
     turret.aim_y = game.player.y + 20
 
-    for index in (5, 14, 23):
-        alien = game.aliens[index]
-        alien.alive = False
-        game.spawn_debris(alien)
-    game.spawn_sparks(260, 250)
-    game.spawn_sparks(520, 210)
-    game.spawn_popup(300, 230, "+120", (255, 220, 120))
-
+    # These are real bullets: the normal update loop will move them, erode
+    # bunkers, hurt the player and register alien kills.  The lane at x=426
+    # passes through the gap between the second and third bunkers.
     game.player_bullets = [
-        Bullet(310, 470, -PLAYER_BULLET_SPEED, True),
-        Bullet(494, 420, -PLAYER_BULLET_SPEED, True),
+        Bullet(424, 350, -PLAYER_BULLET_SPEED, True),
+        Bullet(424, 460, -PLAYER_BULLET_SPEED, True),
     ]
     game.alien_bullets = [
-        Bullet(210, 360, ALIEN_BULLET_SPEED, False),
-        Bullet(430, 300, ALIEN_BULLET_SPEED, False),
-        Bullet(610, 390, ALIEN_BULLET_SPEED, False),
+        Bullet(480, 350, ALIEN_BULLET_SPEED, False),   # bunker hit
+        Bullet(320, 330, ALIEN_BULLET_SPEED * 0.9, False),  # bunker hit
+        Bullet(426, 300, ALIEN_BULLET_SPEED, False),   # player hit
     ]
     game.powerups = [
-        PowerUp("rapid", 330, 300),
-        PowerUp("triple", 470, 245),
-        PowerUp("repair", 600, 340),
+        PowerUp("rapid", 330, 260),
+        PowerUp("triple", 600, 280),
+        PowerUp("repair", 500, 215),
     ]
     if game.avatar_tiles:
         for index, (x, y, vx, vy) in enumerate((
                 (180, 410, 90, -55), (620, 300, -80, 60))):
             image, palette = game.avatar_tiles[index % len(game.avatar_tiles)]
             game.drifters.append(Drifter(image, palette, x, y, vx, vy))
+    game.drifter_timer = 99.0
     game.ufo = Ufo(x=380, y=UFO_Y, vx=90, points=300)
     return game
 
@@ -197,28 +187,20 @@ def stage_classic(board: Leaderboard) -> Game:
     game.wave = 4
     game.spawn_wave()
     game.wave_intro_time = 0.0
+    game.direction = 0
     game.score = 12480
     game.lives = 3
-    game.player.x = WIDTH / 2 - PLAYER_W / 2
-    game.player.muzzle = 0.03
+    game.record_to_beat = 10 ** 9
+    game.player.x = 403
     game.player_bullets = [
-        Bullet(300, 470, -PLAYER_BULLET_SPEED, True),
-        Bullet(500, 430, -PLAYER_BULLET_SPEED, True),
+        Bullet(424, 420, -PLAYER_BULLET_SPEED, True),
     ]
     game.alien_bullets = [
-        Bullet(240, 330, ALIEN_BULLET_SPEED, False),
-        Bullet(560, 370, ALIEN_BULLET_SPEED, False),
+        Bullet(480, 350, ALIEN_BULLET_SPEED, False),
+        Bullet(320, 330, ALIEN_BULLET_SPEED * 0.9, False),
+        Bullet(426, 300, ALIEN_BULLET_SPEED, False),
     ]
     game.ufo = Ufo(x=480, y=UFO_Y, vx=-78, points=300)
-    for index, shield in enumerate(game.shields):
-        if index % 2 == 0:
-            shield.damage(12, 7 + index, radius=1.7)
-        else:
-            shield.damage(9, 14 - index, radius=1.4)
-    for index in (7, 19):
-        alien = game.aliens[index]
-        alien.alive = False
-        game.spawn_debris(alien)
     return game
 
 
@@ -230,22 +212,21 @@ def stage_boss(board: Leaderboard) -> Game:
     game.boss_entry = 0.0
     game.boss.y = BOSS_Y
     game.score = 48620
-    game.lives = 3
+    game.lives = 5
     game.combo = 8
     game.combo_time = 1.4
     game.best_chain = 8
-    game.player.x = WIDTH / 2 - PLAYER_W / 2
-    game.player.rapid = 6.0
-    game.player.triple = 8.0
-    game.player.muzzle = 0.03
-    game.boss.hp = max(1, int(game.boss.max_hp * 0.55))
-    for index, module in enumerate(game.boss.modules):
-        if index % 3 == 0:
-            module.hp = max(1, module.hp // 3)
+    game.record_to_beat = 10 ** 9
+    game.shield_blink_wait = 999.0
+    game.player.rapid = 8.0
+    game.player.triple = 10.0
+    # Give the ship enough HP to survive the shot and show the bar draining.
+    game.boss.max_hp *= 4
+    game.boss.hp = game.boss.max_hp
+    game.boss_ghost_hp = game.boss.max_hp
     game.player_bullets = [
-        Bullet(290, 450, -PLAYER_BULLET_SPEED, True),
-        Bullet(400, 400, -PLAYER_BULLET_SPEED, True),
-        Bullet(535, 470, -PLAYER_BULLET_SPEED, True),
+        Bullet(400, 380, -PLAYER_BULLET_SPEED, True),
+        Bullet(410, 300, -PLAYER_BULLET_SPEED, True),
     ]
     for i in range(7):
         game.alien_bullets.append(Bullet(
@@ -254,8 +235,9 @@ def stage_boss(board: Leaderboard) -> Game:
     game.alien_bullets.append(Bullet(
         game.boss.x + BOSS_W / 2, game.boss.y + BOSS_H - 4,
         ALIEN_BULLET_SPEED * 1.1, False, kind="heavy"))
+    game.alien_bullets.append(Bullet(
+        WIDTH / 2 - 3, 330, ALIEN_BULLET_SPEED, False, kind="boss"))
     game.mines = [Mine(240, 450), Mine(590, 500)]
-    game.spawn_sparks(game.boss.x + BOSS_W / 2, game.boss.y + BOSS_H / 2)
     return game
 
 
@@ -281,92 +263,33 @@ def stage_scores(board: Leaderboard) -> Game:
     return game
 
 
-def update_standard(game: Game, dt: float, t: float) -> None:
-    game.alien_anim += dt * 4.2
-    game.player.x = WIDTH / 2 - PLAYER_W / 2 + math.sin(t * 1.55) * 125
-    game.player.move_dir = 1 if math.cos(t * 1.55) >= 0 else -1
-    game.player.muzzle = 0.02 if int(t * 8) % 3 else 0.0
-    game.combo_time = max(0.55, game.combo_time - dt * 0.08)
-    game.update_drifters(dt)
-    game.drifter_timer = 99.0
-    if game.ufo is not None:
-        game.ufo.x += game.ufo.vx * dt
-        if game.ufo.x > WIDTH + 10:
-            game.ufo.x = -UFO_W
-        elif game.ufo.x + UFO_W < -10:
-            game.ufo.x = WIDTH
-    for powerup in game.powerups:
-        powerup.y += 24.0 * dt
-        if powerup.y > FLOOR_Y:
-            powerup.y = FIELD_TOP + 100
-    tick_bullets(game, dt, player_rate=0.34, alien_rate=0.55)
+def drive_real_frame(game: Game, dt: float, target_x: float) -> None:
+    """Run the actual update loop, then its presentation effects."""
+    game.player.x = max(LEFT_WALL, min(RIGHT_WALL - PLAYER_W, target_x))
+    game.update(dt, 0, True)
+    if game.state != "playing":
+        # Keep the trailer shot alive if the staged fight lands three hits.
+        game.state = "playing"
+        game.lives = max(1, game.lives)
+        game.player.invulnerable = 2.0
+        game.wave_intro_time = 0.0
     game.update_effects(dt)
     game.update_feedback(dt)
+
+
+def update_standard(game: Game, dt: float, t: float) -> None:
+    drive_real_frame(
+        game, dt, 403 + math.sin(t * 1.6) * 4)
 
 
 def update_classic(game: Game, dt: float, t: float) -> None:
-    game.alien_anim += dt * 4.0
-    game.player.x = WIDTH / 2 - PLAYER_W / 2 + math.sin(t * 1.7) * 135
-    game.player.move_dir = 1 if math.cos(t * 1.7) >= 0 else -1
-    game.player.muzzle = 0.02 if int(t * 8) % 3 else 0.0
-    if game.ufo is not None:
-        game.ufo.x += game.ufo.vx * dt
-        if game.ufo.x + UFO_W < -10:
-            game.ufo.x = WIDTH
-        elif game.ufo.x > WIDTH + 10:
-            game.ufo.x = -UFO_W
-    tick_bullets(game, dt, player_rate=0.42, alien_rate=0.8)
-    game.update_effects(dt)
-    game.update_feedback(dt)
+    drive_real_frame(
+        game, dt, 403 + math.sin(t * 1.7) * 4)
 
 
 def update_boss(game: Game, dt: float, t: float) -> None:
-    boss = game.boss
-    boss.x = (WIDTH - BOSS_W) / 2 + math.sin(t * 0.9) * 30
-    boss.y = BOSS_Y + math.sin(t * 1.6) * 4
-    game.player.x = WIDTH / 2 - PLAYER_W / 2 + math.sin(t * 1.4) * 110
-    game.player.move_dir = 1 if math.cos(t * 1.4) >= 0 else -1
-    game.player.muzzle = 0.02 if int(t * 9) % 3 else 0.0
-    game.combo_time = max(0.65, game.combo_time - dt * 0.05)
-    tick_bullets(game, dt, player_rate=0.24, alien_rate=0.35)
-    for mine in game.mines:
-        mine.y += 20.0 * dt
-        if mine.y > FLOOR_Y:
-            mine.y = FIELD_TOP + 240
-    game.update_effects(dt)
-    game.update_feedback(dt)
-
-
-def tick_bullets(game: Game, dt: float, player_rate: float,
-                 alien_rate: float) -> None:
-    player_bullets = []
-    for bullet in game.player_bullets:
-        bullet.y += bullet.vy * dt
-        if bullet.y > FIELD_TOP - 20:
-            player_bullets.append(bullet)
-    game.player_bullets = player_bullets
-    alien_bullets = []
-    for bullet in game.alien_bullets:
-        bullet.y += bullet.vy * dt
-        if bullet.y < FLOOR_Y + 20:
-            alien_bullets.append(bullet)
-    game.alien_bullets = alien_bullets
-    # The caller's local time is not passed here; use per-game accumulators
-    # to decide when to add fresh shots.
-    game._trailer_player_accum = getattr(
-        game, "_trailer_player_accum", 0.0) + dt
-    game._trailer_alien_accum = getattr(
-        game, "_trailer_alien_accum", 0.0) + dt
-    if game._trailer_player_accum >= player_rate:
-        game._trailer_player_accum = 0.0
-        x = game.player.x + PLAYER_W / 2 - 2
-        game.player_bullets.append(
-            Bullet(x, game.player.y - 8, -PLAYER_BULLET_SPEED, True))
-    if game._trailer_alien_accum >= alien_rate:
-        game._trailer_alien_accum = 0.0
-        x = LEFT_WALL + 30 + game.rng.random() * (RIGHT_WALL - LEFT_WALL - 70)
-        game.alien_bullets.append(
-            Bullet(x, FIELD_TOP + 190, ALIEN_BULLET_SPEED, False))
+    drive_real_frame(
+        game, dt, WIDTH / 2 - PLAYER_W / 2 + math.sin(t * 1.4) * 90)
 
 
 def draw_game(game: Game, frame: pygame.Surface, elapsed: float,
@@ -610,12 +533,13 @@ def render_trailer(args) -> Path:
             "-stream_loop", "-1", "-i", str(music),
             "-filter_complex",
             (f"[1:a]atrim=start={offset:.2f}:duration={DURATION},"
+             "asetpts=PTS-STARTPTS,"
              f"afade=t=in:st=0:d=0.6,"
              f"afade=t=out:st={fade_out:.2f}:d=1.8,"
              "volume=0.85[a]"),
             "-map", "0:v", "-map", "[a]",
             "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-            "-shortest", "-movflags", "+faststart", str(output),
+            "-t", str(DURATION), "-movflags", "+faststart", str(output),
         ])
     poster_png = output.with_name("trailer_poster.png")
     poster_jpg = Path(args.poster)

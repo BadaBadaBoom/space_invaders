@@ -21,7 +21,8 @@
 ### Trailer
 - Added a 30-second trailer at `docs/trailer/space_invaders_trailer.mp4`
   covering Standard, Classic, the field guide, leaderboards, power-ups,
-  roamers and a capital-ship fight.
+  roamers and a capital-ship fight. Gameplay scenes run the real collision
+  loop, so kills, bunker erosion, life loss and boss damage are genuine.
 - Added `tools/make_trailer.py` to rerender the trailer deterministically on
   the focused monitor.
 
