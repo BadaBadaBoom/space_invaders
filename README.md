@@ -141,6 +141,7 @@ and painted backdrops, but no soundtrack.
 | `1` / `2` / `3` | Title/game over: select Standard / Daily / Classic mode |
 | `←` / `→` on the leaderboard | Switch between the Standard, Daily and Classic boards |
 | `←` / `→` on game over | Read the previous / next NASA article |
+| `C` on game over | Copy a compact result line to the clipboard |
 | `Delete` | On the leaderboard: erase every score on the viewed board (press twice) |
 | `M` | Mute / unmute music |
 | `↑` / `↓` | Music volume up / down (10% steps) |
@@ -185,7 +186,8 @@ The Daily seed is derived from the local `YYYY-MM-DD` date with a stable hash,
 so the same date produces the same run on every machine. Each local date
 offers **one scored attempt**; later Daily runs that day are practice and are
 not posted. Consecutive scored days build a Daily streak, shown on the title
-card and the Profile guide page. Daily boards are kept for the most recent 60
+card and the Profile guide page. On game over, **C** copies a compact result
+line suitable for chat or a screenshot caption. Daily boards are kept for the most recent 60
 dates. All three boards are local top-100 tables; the leaderboard screen
 switches between them with `←` / `→`.
 

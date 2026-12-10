@@ -934,6 +934,11 @@ def check_profile() -> None:
         daily_game.pending_record = True
         daily_game.record_score()
         assert daily_game.last_rank == 1 and len(board.entries) == 1
+        assert "DAILY" in daily_game.share_text()
+        assert str(daily_game.score) in daily_game.share_text()
+        daily_game.daily_available = False
+        assert "PRACTICE" in daily_game.share_text()
+        daily_game.daily_available = True
 
         game = Game(settings={"palette": "ice",
                               "unlocked_palettes": ["classic", "ice"]})

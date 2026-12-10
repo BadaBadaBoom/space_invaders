@@ -27,8 +27,7 @@ Status after the December 2026 feature pass.
 - Larger HUD/text option.
 - Reduced-motion mode beyond shake/flash toggles.
 
-### 2. Daily sharing
-- Shareable result line (copy/export).
+### 2. Daily history
 - Daily calendar/history view.
 - Today's seed and attempt status on the game-over card.
 

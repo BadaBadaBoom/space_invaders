@@ -1667,7 +1667,7 @@ class RenderMixin:
             ("NEXT SONG", "NUMPAD +"),
             ("CRT FILTER", "F3   [ / ]  INTENSITY"),
             ("FULLSCREEN", "F11  or  ALT+ENTER"),
-            ("NASA STORY", "←/→ PREV/NEXT  CLICK LINK"),
+            ("NASA STORY", "←/→ PREV/NEXT  C COPY RESULT"),
             ("MODES", "1 STANDARD  2 DAILY  3 CLASSIC"),
             ("START", "ENTER"),
             ("QUIT", "ESC  (OR LEAVE FULLSCREEN)"),
@@ -2103,9 +2103,9 @@ class RenderMixin:
                 self.draw_gameover_fallback(layer)
             hint = self.text(self.font_small,
                              "press ENTER to play again", (255, 220, 120))
-            hint_line = "L  scores      H  help"
+            hint_line = "C  copy result      L  scores      H  help"
             if story is not None:
-                hint_line = ("← / →  previous / next NASA story      "
+                hint_line = ("← / →  NASA story      C  copy result      "
                              "L  scores      H  help")
             scores_hint = self.text(self.font_small, hint_line, UI_DIM)
             layer.blit(hint, (WIDTH // 2 - hint.get_width() // 2, 522))

@@ -194,7 +194,7 @@ from entities import (
     Ufo,
 )
 from leaderboard import Leaderboard
-from modes import MODES, daily_seed, today_key
+from modes import MODE_LABELS, MODES, daily_seed, today_key
 from render import RenderMixin
 from settings import (CRT_PRESETS, DEFAULT_SETTINGS, SETTINGS_ITEMS,
                       SHAKE_STEPS)
@@ -2132,6 +2132,18 @@ class Game(RenderMixin):
         if total >= 30.0:
             return "C"
         return "D"
+
+    def share_text(self) -> str:
+        """A compact result line for the clipboard or a chat message."""
+        stats = self.run_stats()
+        mode = MODE_LABELS.get(self.mode, "STANDARD")
+        if self.mode == "daily" and self.daily_key:
+            mode += f" {self.daily_key}"
+            if not self.daily_available:
+                mode += " PRACTICE"
+        return (f"SPACE INVADERS · {mode} · {self.score} · "
+                f"WAVE {self.wave} · GRADE {self.run_grade()} · "
+                f"ACC {stats['accuracy']:.1f}%")
 
     def score_entry(self) -> dict[str, float | str]:
         stats = self.run_stats()

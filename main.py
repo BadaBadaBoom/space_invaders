@@ -373,6 +373,18 @@ def main() -> int:
                     music_player.prepare(game.next_music_genre,
                                          music_intensity(game.wave + 1))
                     last_wave = game.wave
+                elif event.key == pygame.K_c and game.state == "gameover":
+                    copied = False
+                    try:
+                        if not pygame.scrap.get_init():
+                            pygame.scrap.init()
+                        pygame.scrap.put(pygame.SCRAP_TEXT,
+                                         game.share_text().encode("utf-8"))
+                        copied = True
+                    except Exception:  # noqa: BLE001 - clipboard is optional
+                        copied = False
+                    mode_hint = ("RESULT COPIED" if copied else "COPY FAILED",
+                                 pygame.time.get_ticks() + 1800)
                 elif event.key == pygame.K_p:
                     game.toggle_pause()
                 elif event.key in (pygame.K_LEFT, pygame.K_a):
