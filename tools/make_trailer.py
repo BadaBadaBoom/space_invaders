@@ -583,7 +583,94 @@ def _spaced_text(font: pygame.font.Font, text: str,
     return surface
 
 
+def _pulp_reference_earth() -> pygame.Surface | None:
+    """Turn the reference Earth photo into a 1960s pulp-print backdrop."""
+    reference = Path.home() / "Downloads" / "MovieTrailerTitleCard.jpg"
+    if not reference.is_file():
+        return None
+    try:
+        image = pygame.image.load(str(reference))
+    except (pygame.error, OSError):
+        return None
+    if image.get_width() < 1100 or image.get_height() < 650:
+        return None
+    try:
+        top = image.subsurface((0, 84, 300, 92)).copy()
+        bottom = image.subsurface((0, 560, 300, 75)).copy()
+    except ValueError:
+        return None
+
+    base = pygame.Surface((OUT_W, OUT_H))
+    bottom_band = pygame.transform.smoothscale(bottom, (OUT_W, 540))
+    base.blit(bottom_band, (0, 0))
+    base.blit(pygame.transform.flip(bottom_band, False, True), (0, 540))
+    top_band = pygame.transform.smoothscale(top, (OUT_W, 588))
+    top_band.set_alpha(68)
+    base.blit(pygame.transform.flip(top_band, True, True), (0, 210))
+    base = pygame.transform.smoothscale(
+        pygame.transform.smoothscale(base, (480, 270)), (OUT_W, OUT_H))
+
+    arr = pygame.surfarray.array3d(base).astype(np.float32)
+    lum = (arr[:, :, 0] * 0.299 + arr[:, :, 1] * 0.587
+           + arr[:, :, 2] * 0.114) / 255.0
+    lum = np.clip((lum - 0.08) * 1.32, 0.0, 1.0)
+    rng = np.random.default_rng(1968)
+    lum = np.clip(lum + rng.normal(0.0, 0.035, lum.shape), 0.0, 1.0)
+    thresholds = (0.10, 0.22, 0.34, 0.46, 0.58, 0.72, 0.86)
+    palette = (
+        (10, 18, 30), (21, 47, 52), (34, 69, 64),
+        (62, 87, 63), (103, 107, 70), (166, 153, 108),
+        (224, 209, 164),
+    )
+    index = np.digitize(lum, thresholds)
+    out = np.zeros_like(arr)
+    for i, colour in enumerate(palette):
+        out[index == i] = colour
+
+    # Warm sun-side ink and a burnt-orange glow on the right.
+    xx = np.linspace(0.0, 1.0, OUT_W)[:, None]
+    out[:, :, 0] += xx * 12
+    out[:, :, 2] -= xx * 10
+    grid_x, grid_y = np.ogrid[:OUT_W, :OUT_H]
+    distance = np.sqrt((grid_x - 1510) ** 2 + (grid_y - 260) ** 2)
+    glow = np.clip(1.0 - distance / 560.0, 0.0, 1.0) ** 2
+    out[:, :, 0] += glow * 90
+    out[:, :, 1] += glow * 45
+    out[:, :, 2] += glow * 12
+    out = np.clip(out, 0, 255).astype(np.uint8)
+    surface = pygame.Surface((OUT_W, OUT_H))
+    pygame.surfarray.blit_array(surface, out)
+
+    # Halftone dots and paper grain.
+    dots = pygame.Surface((OUT_W, OUT_H), pygame.SRCALPHA)
+    for y in range(0, OUT_H, 6):
+        offset = 3 if (y // 6) % 2 else 0
+        for x in range(0, OUT_W, 6):
+            pygame.draw.circle(dots, (22, 20, 24, 18), (x + offset, y), 1)
+    surface.blit(dots, (0, 0))
+    grain = pygame.Surface((OUT_W, OUT_H), pygame.SRCALPHA)
+    rng = random.Random(1968)
+    for _ in range(2600):
+        x = rng.randrange(OUT_W)
+        y = rng.randrange(OUT_H)
+        value = rng.randrange(70, 240)
+        grain.set_at((x, y), (value, value, value, 18))
+    surface.blit(grain, (0, 0))
+
+    vignette = pygame.Surface((OUT_W, OUT_H), pygame.SRCALPHA)
+    for inset in range(110):
+        alpha = int(1.3 * (110 - inset))
+        pygame.draw.rect(vignette, (0, 0, 0, alpha),
+                         (inset, inset, OUT_W - inset * 2,
+                          OUT_H - inset * 2), 1)
+    surface.blit(vignette, (0, 0))
+    return surface
+
+
 def _earth_background() -> pygame.Surface:
+    reference = _pulp_reference_earth()
+    if reference is not None:
+        return reference
     rng = random.Random(417)
     low = pygame.Surface((480, 270))
     for y in range(270):
@@ -722,9 +809,9 @@ def _build_end_card() -> pygame.Surface:
     face_font = pygame.font.SysFont("dejavusans", 210, bold=True)
     masq_font = pygame.font.SysFont("dejavusans", 108, bold=True)
     billing = pygame.font.SysFont(
-        "dejavusanscondensed,sans", 17, bold=True)
+        "dejavusanscondensed,sans", 26, bold=True)
     billing_small = pygame.font.SysFont(
-        "dejavusanscondensed,sans", 15)
+        "dejavusanscondensed,sans", 23)
 
     # Software-style badges, but for this game.
     left = "ARCADE"
@@ -773,11 +860,11 @@ def _build_end_card() -> pygame.Surface:
         ("MUSIC BY THE SYNTH ENGINE   COVER ART BY 1960s PULP   DIRECTED BY PROCEDURAL CHAOS", billing_small),
         ("PLAY FREE ON GITHUB   ·   github.com/BadaBadaBoom/space_invaders   ·   WINDOWS / macOS / LINUX", billing),
     )
-    y = 822
+    y = 780
     for text, font in lines:
         label = font.render(text, True, (238, 239, 243))
         card.blit(label, (OUT_W // 2 - label.get_width() // 2, y))
-        y += 28
+        y += 40
 
     # Widescreen letterbox.
     pygame.draw.rect(card, (0, 0, 0), (0, 0, OUT_W, 64))
