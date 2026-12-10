@@ -59,7 +59,7 @@ ACHIEVEMENTS = (
      lambda p: p["gold_medals"] >= 1),
     ("srank", "S RANK", "finish a run with an S grade",
      lambda p: p["s_ranks"] >= 1),
-    ("daily1", "DAILY RUN", "finish a Daily run",
+    ("daily1", "DAILY BOARD", "post a score on today's board",
      lambda p: p["daily_runs"] >= 1),
     ("classic1", "PURIST", "finish a Classic run",
      lambda p: p["classic_runs"] >= 1),
@@ -123,9 +123,6 @@ def save_profile(profile: dict, path: Path | None = None) -> None:
 def record_run(profile: dict, game,
                day_key: str | None = None) -> tuple[list[str], list[str]]:
     """Fold a scored run into the profile; return new palettes/achievements."""
-    if (getattr(game, "mode", "standard") == "daily"
-            and not getattr(game, "daily_available", True)):
-        return [], []
     profile["runs"] = _int(profile.get("runs")) + 1
     profile["best_score"] = max(_int(profile.get("best_score")), game.score)
     profile["best_wave"] = max(_int(profile.get("best_wave")), game.wave)
@@ -140,27 +137,27 @@ def record_run(profile: dict, game,
                                 + int(getattr(game, "silver_medals", 0)))
     profile["bronze_medals"] = (_int(profile.get("bronze_medals"))
                                 + int(getattr(game, "bronze_medals", 0)))
-    mode = getattr(game, "mode", "standard")
-    if mode == "daily":
-        daily_key = (day_key or getattr(game, "daily_key", None)
-                     or today_key())
-        profile["daily_runs"] = _int(profile.get("daily_runs")) + 1
-        if profile.get("daily_claimed") != daily_key:
-            last = str(profile.get("daily_last", ""))
-            streak = _int(profile.get("daily_streak"))
+    mode = getattr(game, "run_mode", getattr(game, "mode", "standard"))
+    # Every scored run appears on today's mixed Daily board.  The streak
+    # counts consecutive days with at least one scored run, in either mode.
+    daily_key = day_key or today_key()
+    profile["daily_runs"] = _int(profile.get("daily_runs")) + 1
+    if profile.get("daily_claimed") != daily_key:
+        last = str(profile.get("daily_last", ""))
+        streak = _int(profile.get("daily_streak"))
+        consecutive = False
+        try:
+            if last:
+                consecutive = (
+                    date.fromisoformat(daily_key)
+                    - date.fromisoformat(last)
+                ).days == 1
+        except ValueError:
             consecutive = False
-            try:
-                if last:
-                    consecutive = (
-                        date.fromisoformat(daily_key)
-                        - date.fromisoformat(last)
-                    ).days == 1
-            except ValueError:
-                consecutive = False
-            profile["daily_streak"] = streak + 1 if consecutive else 1
-            profile["daily_claimed"] = daily_key
-            profile["daily_last"] = daily_key
-    elif mode == "classic":
+        profile["daily_streak"] = streak + 1 if consecutive else 1
+        profile["daily_claimed"] = daily_key
+        profile["daily_last"] = daily_key
+    if mode == "classic":
         profile["classic_runs"] = _int(profile.get("classic_runs")) + 1
     if game.run_grade() == "S":
         profile["s_ranks"] = _int(profile.get("s_ranks")) + 1

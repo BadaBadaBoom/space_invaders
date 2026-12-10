@@ -195,7 +195,7 @@ from entities import (
     Ufo,
 )
 from leaderboard import Leaderboard
-from modes import MODE_LABELS, MODES, daily_seed, today_key
+from modes import MODE_LABELS, MODES, SCORE_BOARDS, today_key
 from render import RenderMixin
 from settings import (CRT_PRESETS, DEFAULT_SETTINGS, SETTINGS_ITEMS,
                       SHAKE_STEPS)
@@ -281,7 +281,6 @@ class Game(RenderMixin):
     def __init__(self, seed: int | None = None,
                  leaderboard: Leaderboard | None = None,
                  mode: str = "standard",
-                 daily_key: str | None = None,
                  settings: dict | None = None,
                  profile: dict | None = None) -> None:
         self.rng = random.Random(seed)
@@ -343,10 +342,7 @@ class Game(RenderMixin):
         self.avatar_tiles = load_avatar_tiles()
         self.leaderboard = leaderboard if leaderboard is not None else Leaderboard()
         self.mode = mode if mode in MODES else "standard"
-        self.daily_key = (daily_key or today_key()
-                          if self.mode == "daily" else None)
-        self.daily_seed: int | None = None
-        self.daily_available = True
+        self.run_mode = self.mode
         self.settings = dict(DEFAULT_SETTINGS)
         if settings:
             self.settings.update(settings)
@@ -357,7 +353,7 @@ class Game(RenderMixin):
         self._apply_mode_board()
         self.score_return_state = "title"
         self.scores_board = self.mode
-        self.scores_daily_key = self.daily_key
+        self.scores_daily_key = None
         self.score_scroll = 0
         # Two-step guard for erasing the board from the scores screen.
         self.clear_armed = False
@@ -380,6 +376,7 @@ class Game(RenderMixin):
         self.reset()
 
     def reset(self) -> None:
+        self.run_mode = self.mode
         self.player = Player(x=WIDTH / 2 - PLAYER_W / 2)
         self.player_bullets: list[Bullet] = []
         self.alien_bullets: list[Bullet] = []
@@ -398,6 +395,8 @@ class Game(RenderMixin):
         self.bunker_cells_shot = 0   # bunker cells wrecked by your bullets
         self.bunker_cells_total = 0  # cells deployed across all waves this run
         self.last_rank: int | None = None
+        self.last_daily_rank: int | None = None
+        self.last_daily_key: str | None = None
         self.pending_record = False
         # Presentation-only feedback: screen shake and floating score numbers.
         self.shake_energy = 0.0
@@ -666,39 +665,21 @@ class Game(RenderMixin):
         ]
 
     def _apply_mode_board(self) -> None:
-        """Point the score table at the board for the selected mode."""
-        if self.mode == "daily":
-            self.daily_key = self.daily_key or today_key()
-            self.daily_seed = daily_seed(self.daily_key)
-            self.leaderboard.set_board("daily", self.daily_key)
-        else:
-            self.daily_key = None
-            self.daily_seed = None
-            self.leaderboard.set_board(self.mode)
+        """Point the score table at the selected mode's own board."""
+        self.leaderboard.set_board(self.mode)
 
-    def set_mode(self, mode: str, daily_key: str | None = None) -> None:
-        """Select Standard, Daily or Classic from the title/game-over menu."""
+    def set_mode(self, mode: str) -> None:
+        """Select Standard or Classic from the title/game-over menu."""
         if mode not in MODES:
             return
         self.mode = mode
-        self.daily_key = (daily_key or today_key()
-                          if mode == "daily" else None)
         self._apply_mode_board()
         self.scores_board = self.mode
-        self.scores_daily_key = self.daily_key
+        self.scores_daily_key = None
         self.record_to_beat = self.leaderboard.best
         self.record_beaten = False
 
     def start(self) -> None:
-        if self.mode == "daily":
-            # Re-key at launch in case the clock crossed midnight while the
-            # title screen was open, then rewind the run RNG to the daily seed.
-            self.daily_key = today_key()
-            self.daily_seed = daily_seed(self.daily_key)
-            self.rng.seed(self.daily_seed)
-            if self.cover_prefetcher is not None:
-                self.cover_prefetcher.shutdown()
-            self.cover_prefetcher = None
         self._apply_mode_board()
         self.reset()
         self.state = "playing"
@@ -2172,11 +2153,7 @@ class Game(RenderMixin):
     def share_text(self) -> str:
         """A compact result line for the clipboard or a chat message."""
         stats = self.run_stats()
-        mode = MODE_LABELS.get(self.mode, "STANDARD")
-        if self.mode == "daily" and self.daily_key:
-            mode += f" {self.daily_key}"
-            if not self.daily_available:
-                mode += " PRACTICE"
+        mode = MODE_LABELS.get(self.run_mode, "STANDARD")
         return (f"SPACE INVADERS · {mode} · {self.score} · "
                 f"WAVE {self.wave} · GRADE {self.run_grade()} · "
                 f"ACC {stats['accuracy']:.1f}%")
@@ -2184,6 +2161,7 @@ class Game(RenderMixin):
     def score_entry(self) -> dict[str, float | str]:
         stats = self.run_stats()
         return {
+            "mode": self.run_mode,
             "score": self.score,
             "wave": self.wave,
             "avatars": stats["avatars"],
@@ -2193,14 +2171,13 @@ class Game(RenderMixin):
         }
 
     def record_score(self) -> None:
-        """Save this run to the leaderboard exactly once."""
+        """Post this run to its mode board and today's Daily board once."""
         if not self.pending_record:
             return
         self.pending_record = False
-        if self.mode == "daily" and not self.daily_available:
-            self.last_rank = None
-            return
-        self.last_rank = self.leaderboard.add(self.score_entry())
+        self.last_rank, self.last_daily_rank = self.leaderboard.record(
+            self.run_mode, self.score_entry())
+        self.last_daily_key = today_key()
 
     def evaluate_wave(self) -> tuple[str, int, str]:
         """Grade the wave that just ended and return (medal, bonus, detail)."""
@@ -2362,8 +2339,9 @@ class Game(RenderMixin):
     def show_scores(self) -> None:
         if self.state in ("title", "paused", "playing", "gameover"):
             self.score_return_state = self.state
-            self.scores_board = self.mode
-            self.scores_daily_key = self.daily_key
+            self.scores_board = (self.run_mode if self.state == "gameover"
+                                 else self.mode)
+            self.scores_daily_key = None
             self.score_scroll = 0
             # Land the table on this run's row instead of always showing the
             # top, so a lower-ranked entry is actually visible when opened.
@@ -2380,11 +2358,20 @@ class Game(RenderMixin):
         """Switch the score screen between Standard, Daily and Classic."""
         if self.state != "scores" or delta == 0:
             return
-        index = MODES.index(self.scores_board)
-        self.scores_board = MODES[(index + delta) % len(MODES)]
+        index = SCORE_BOARDS.index(self.scores_board)
+        self.scores_board = SCORE_BOARDS[
+            (index + delta) % len(SCORE_BOARDS)]
         self.scores_daily_key = (today_key()
                                  if self.scores_board == "daily" else None)
         self.score_scroll = 0
+        if (self.scores_board == "daily"
+                and self.last_daily_rank is not None
+                and self.last_daily_key == self.scores_daily_key):
+            entries = self.score_entries()
+            highest = max(0, len(entries) - LEADERBOARD_ROWS)
+            self.score_scroll = int(clamp(
+                self.last_daily_rank - 1 - LEADERBOARD_ROWS // 2,
+                0, highest))
         self.clear_armed = False
 
     def close_scores(self) -> None:
@@ -2398,14 +2385,16 @@ class Game(RenderMixin):
         if self.clear_armed and now < self.clear_hint_until:
             self.clear_armed = False
             self.clear_hint_until = 0
-            self.leaderboard.clear_board(self.scores_board,
-                                         self.scores_daily_key)
-            if (self.scores_board == self.mode
-                    and (self.mode != "daily"
-                         or self.scores_daily_key == self.daily_key)):
+            cleared = self.scores_board
+            self.leaderboard.clear_board(cleared, self.scores_daily_key)
+            if cleared == self.mode:
                 self.record_to_beat = self.leaderboard.best
                 self.record_beaten = False
+            if cleared == self.run_mode:
                 self.last_rank = None
+            if cleared == "daily":
+                self.last_daily_rank = None
+                self.last_daily_key = None
             self.score_scroll = 0
             return True
         self.clear_armed = True

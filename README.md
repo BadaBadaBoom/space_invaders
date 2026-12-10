@@ -24,10 +24,10 @@ deps.py        optional music/covers/numpy imports
 assets.py      fonts, avatar tiles, cover delegation, tone blips
 entities.py    bullets, aliens, player, bunkers, avatar hazards, UFO, capsules,
                the wave boss
-modes.py       Standard / Daily / Classic rules and stable daily seeds
+modes.py       Standard / Classic rules and Daily board date helpers
 settings.py    persisted accessibility, audio and CRT options
 profile.py     local achievements, milestones and ship palettes
-leaderboard.py persistent per-mode top-100 boards
+leaderboard.py per-mode top-100 boards and the mixed Daily board
 audio.py       MusicPlayer worker thread and mixer channels
 workers.py     background-thread priority helper
 render.py      RenderMixin: playfield, HUD, leaderboard, overlays
@@ -138,7 +138,7 @@ and painted backdrops, but no soundtrack.
 | `H` | Help / field guide: controls, power-ups, enemies, waves, bosses, scoring, profile and settings |
 | `F2` | Settings: screen shake, flash effects, colorblind bullets, CRT |
 | `L` | High-score leaderboard (up/down, `PageUp`/`PageDown` or the mouse wheel to scroll) |
-| `1` / `2` / `3` | Title/game over: select Standard / Daily / Classic mode |
+| `1` / `2` | Title/game over: select Standard / Classic mode |
 | `←` / `→` on the leaderboard | Switch between the Standard, Daily and Classic boards |
 | `←` / `→` on game over | Read the previous / next NASA article |
 | `C` on game over | Copy a compact result line to the clipboard |
@@ -176,26 +176,25 @@ the lives and blink when they are nearly out.
 
 ## Modes
 
-Choose a mode on the title or game-over screen with `1`, `2` or `3`, or launch
+Choose a mode on the title or game-over screen with `1` or `2`, or launch
 straight into one with `--mode`. The selected mode is shown on the title card,
-in the live HUD, and on the game-over card. In particular, **press `3` for
-Classic** before starting the run. Daily and Classic runs use their own boards;
-a Standard run will never appear on the Daily board.
+in the live HUD, and on the game-over card. Standard and Classic have
+completely separate top-100 boards; a score in one never appears on the other.
 
 | Mode | Rules | Leaderboard |
 | --- | --- | --- |
-| **Standard** | Every current system: scripts, archetypes, mutators, bosses and modules. | Standard |
-| **Daily** | Standard rules with a deterministic date-derived seed. | One board per local date |
-| **Classic** | Original arcade grunts, white invaders, green bunkers and cannon, plus the UFO. No dive-bombers, bosses, scripts, mutators, archetypes, drifters, capsules, dash or kill chains. | Classic |
+| **Standard** | Every current system: scripts, archetypes, mutators, bosses and modules. | Standard top 100 |
+| **Classic** | Original arcade grunts, white invaders, green bunkers and cannon, plus the UFO. No dive-bombers, bosses, scripts, mutators, archetypes, drifters, capsules, dash or kill chains. | Classic top 100 |
 
-The Daily seed is derived from the local `YYYY-MM-DD` date with a stable hash,
-so the same date produces the same run on every machine. Each local date
-offers **one scored attempt**; later Daily runs that day are practice and are
-not posted. Consecutive scored days build a Daily streak, shown on the title
-card and the Profile guide page. On game over, **C** copies a compact result
-line suitable for chat or a screenshot caption. Daily boards are kept for the most recent 60
-dates. All three boards are local top-100 tables; the leaderboard screen
-switches between them with `←` / `→`.
+**Daily is a board, not a playable mode.** It collects every scored run from
+today in either mode, mixes them by score, and tags each row `STANDARD` in cyan
+or `CLASSIC` in green so the mode is obvious at a glance. A run posts to its
+own mode's top 100 when it qualifies and always appears on today's Daily board.
+Consecutive days with at least one scored run build a Daily streak, shown on
+the Profile guide page. On game over, **C** copies a compact result line
+suitable for chat or a screenshot caption. Daily history keeps the most recent
+60 dates; the leaderboard screen switches between Standard, Daily and Classic
+with `←` / `→`.
 
 ## Settings and accessibility
 
@@ -236,9 +235,9 @@ A local profile records totals across runs:
 ```
 
 It tracks best score/wave, bosses and modules destroyed, medal totals, S ranks,
-Daily/Classic run counts, today's Daily claimed date and the consecutive-day
-Daily streak. The **PROFILE** page of the field guide shows the current totals
-and which of ten milestones are complete:
+classic run count, the latest Daily claim date and the consecutive-day streak.
+The **PROFILE** page of the field guide shows the current totals and which of
+ten milestones are complete:
 
 - First run
 - Reach wave 10 / 20
@@ -246,7 +245,7 @@ and which of ten milestones are complete:
 - Destroy 10 boss modules
 - Earn a gold medal
 - Earn an S grade
-- Finish a Daily run
+- Post a score on today's Daily board
 - Finish a Classic run
 
 Profile progress unlocks cosmetic ship palettes only:
@@ -334,7 +333,7 @@ Useful flags:
 
 ```bash
 python main.py --no-music                    # silence the soundtrack
-python main.py --mode daily                  # start on today's daily board
+python main.py --mode standard               # full current rules
 python main.py --mode classic                # original formation rules
 python main.py --music-volume 0.5            # louder music
 python main.py --export-music riff.wav       # render one random track and exit
@@ -704,24 +703,28 @@ present loop roughly halved, with the draw pass about twice as fast.
   every score award floats up as a fading number, and the HUD tracks the
   live 8×4 fleet map (dimming as ranks thin), dash recharge, kill chain and
   power-up timers
-- **Separate persistent top-100 boards** for Standard, Daily and Classic runs,
-  recording score, wave, avatars killed and your shooting statistics under a
-  random silly handle
+- **Separate persistent top-100 boards** for Standard and Classic, plus a
+  mixed Daily board of every run scored today, recording score, wave, avatars
+  killed and your shooting statistics under a random silly handle
 - **A NASA story on every game-over screen** (see below): picture, headline and
   summary, fetched in the background while you play
 
 ## High-score leaderboard
 
-Every completed run is ranked against the best **100** runs on its mode's
-board and written to:
+Every completed run is ranked against the best **100** runs on its own mode's
+board and is also posted to today's mixed Daily board. The file is:
 
 ```
 ~/.local/share/space_invaders/leaderboard.json
 ```
 
-The file now stores three boards in one versioned object: Standard, Classic,
-and a Daily board keyed by `YYYY-MM-DD` (the most recent 60 dates are kept).
-Old bare-list leaderboards are migrated into Standard automatically.
+It stores Standard and Classic top-100 boards separately, plus a Daily board
+keyed by `YYYY-MM-DD` (the most recent 60 dates are kept). Daily rows keep a
+`mode` tag and can grow beyond 100 places, because the board records every run
+scored that day rather than only the leaders. A mode board drops a run that
+does not crack its top 100, but that run still appears on Daily. Old bare-list
+leaderboards are migrated into Standard; old Daily rows are tagged Standard
+because they used Standard rules.
 
 Each run is stamped with a random one-word handle from a pool of silly names
 (`BONK`, `PICKLE`, `MOTHMAN`, `TURNIP`, …). The handle is chosen when the run
@@ -752,12 +755,15 @@ against the total, so the percentage reflects your own contribution.
 
 Press `L` from the title, pause, game-over or gameplay to open the table; use
 `←` / `→` to switch between Standard, Daily and Classic, `Up`/`Down` (or
-`PageUp`/`PageDown`) or the mouse wheel to scroll through all 100 places, and
+`PageUp`/`PageDown`) or the mouse wheel to scroll through every place, and
 `L`/`Esc` to go back. The screen draws a scrollbar when the table is longer
-than the visible 15 rows. Opening it after a run **auto-scrolls to the new
-entry**, which is highlighted and tagged `NEW`, even when the run landed near
-the bottom. Alt rows are shaded so long scores stay readable. The game-over
-card still shows the run's numbers plus its new rank.
+than the visible 15 rows. On Daily, the left edge of each row and its `MODE`
+column use cyan for Standard and green for Classic. Opening the table after a
+run **auto-scrolls to the new entry**, which is highlighted and tagged `NEW`,
+even when the run landed near the bottom. Alt rows are shaded so long scores
+stay readable. The game-over card still shows the run's numbers plus its new
+mode-board rank; a run outside the mode top 100 notes that it was saved to
+today's Daily board.
 
 To wipe the viewed board, press `Delete` on that screen and then `Delete`
 again within four seconds to confirm. Any other key cancels, so a stray press
@@ -854,11 +860,11 @@ preparation is serialised and deferred while work is disallowed, that the next
 cover render starts with the wave intro, that chain multipliers cap correctly,
 wave medals follow lives/bunker rules, run grades and leaderboard grades
 persist, that each wave paints a different backdrop and rotates through every
-music genre without repeats, that the leaderboard keeps 100 sorted entries per
-mode, migrates old lists, isolates Standard/Daily/Classic, reloads correctly
-and records each run once, that daily seeds are stable, that Daily practice
-runs do not post, that consecutive Daily days build/reset streaks, that Classic disables
-bosses, scripts, mutators, drifters, capsules, dash and chains, that the help
+music genre without repeats, that the mode boards keep 100 sorted entries and
+stay isolated, that the Daily board mixes both modes with tags and keeps runs
+outside the mode top 100, that old boards migrate, that runs record once, that
+consecutive days with a score build/reset the Daily streak, that Classic
+disables bosses, scripts, mutators, drifters, capsules, dash and chains, that the help
 guide paints all seven pages including the colorblind comparison, that grade
 star ratings cache by grade and size, that
 settings round-trip, clamp bad values and scale screen shake, that profile

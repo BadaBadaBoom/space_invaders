@@ -140,6 +140,12 @@ _CLASSIC_CANNON = (
     "#############",
 )
 
+# Mode tags on the mixed Daily table.
+_SCORE_MODE_COLORS = {
+    "standard": (140, 220, 255),
+    "classic": CLASSIC_GREEN,
+}
+
 
 @dataclass(frozen=True)
 class AlienLook:
@@ -1538,9 +1544,9 @@ class RenderMixin:
         mode = getattr(self, "scores_board", "standard")
         daily_key = getattr(self, "scores_daily_key", None)
         tabs = (
-            ("standard", "1  STANDARD"),
-            ("daily", f"2  DAILY {daily_key or ''}".rstrip()),
-            ("classic", "3  CLASSIC"),
+            ("standard", "STANDARD"),
+            ("daily", f"DAILY {daily_key or ''}".rstrip()),
+            ("classic", "CLASSIC"),
         )
         gap = 26
         widths = [self.font_small.size(text)[0] for _key, text in tabs]
@@ -1556,9 +1562,12 @@ class RenderMixin:
                                  (x, 78), (x + width, 78), 2)
             x += width + gap
 
-        caption = self.text(
-            self.font_tiny,
-            "BUNKER % = BUNKER CELLS WRECKED BY YOUR OWN BULLETS", UI_DIM)
+        daily = mode == "daily"
+        caption_text = (
+            "TODAY'S RUNS: STANDARD IN CYAN · CLASSIC IN GREEN · MIXED BY SCORE"
+            if daily else
+            "BUNKER % = BUNKER CELLS WRECKED BY YOUR OWN BULLETS")
+        caption = self.text(self.font_tiny, caption_text, UI_DIM)
         surface.blit(caption, (WIDTH // 2 - caption.get_width() // 2, 84))
 
         columns = (
@@ -1566,7 +1575,7 @@ class RenderMixin:
             ("GRADE", 250),
             ("SCORE", 330),
             ("WAVE", 410),
-            ("AVATARS", 500),
+            ("MODE" if daily else "AVATARS", 560 if daily else 500),
             ("BUNKER", 630),
             ("ACCURACY", 750),
         )
@@ -1583,10 +1592,8 @@ class RenderMixin:
         entries = self.leaderboard.entries_for(mode, daily_key)
         if not entries:
             empty = self.text(self.font_mid, "NO SCORES YET", UI_DIM)
-            hint_text = ("Only DAILY-mode runs appear here. "
-                         "Choose 2 on the title card."
-                         if mode == "daily"
-                         else "Finish a run to claim a spot.")
+            hint_text = ("Finish a Standard or Classic run today."
+                         if daily else "Finish a run to claim a spot.")
             hint = self.text(self.font_small, hint_text, UI_DIM)
             surface.blit(empty, (WIDTH // 2 - empty.get_width() // 2, 260))
             surface.blit(hint, (WIDTH // 2 - hint.get_width() // 2, 306))
@@ -1595,21 +1602,29 @@ class RenderMixin:
             visible = entries[start:start + LEADERBOARD_ROWS]
             rank_colors = {1: (255, 225, 120), 2: (220, 225, 240),
                            3: (230, 170, 120)}
-            active_board = (
-                mode == getattr(self, "mode", "standard")
-                and (mode != "daily"
-                     or daily_key == getattr(self, "daily_key", None))
-            )
+            highlight_rank = (self.last_daily_rank if daily
+                              else self.last_rank)
+            if daily:
+                active_board = daily_key == self.last_daily_key
+            else:
+                active_board = mode == getattr(
+                    self, "run_mode", getattr(self, "mode", "standard"))
             for offset, entry in enumerate(visible):
                 rank = start + offset + 1
                 y = 140 + offset * 25
                 highlighted = (active_board
                                and self.score_return_state == "gameover"
-                               and rank == self.last_rank)
+                               and rank == highlight_rank)
                 if not highlighted and offset % 2:
                     surface.fill((16, 20, 38), (44, y - 2, 712, 22))
                 if highlighted:
                     surface.fill((45, 42, 34), (44, y - 2, 712, 22))
+                entry_mode = str(entry.get("mode") or "standard")
+                if daily:
+                    mode_colour = _SCORE_MODE_COLORS.get(
+                        entry_mode, UI_COLOR)
+                    pygame.draw.rect(surface, mode_colour,
+                                     (44, y - 2, 3, 22))
                 colour = rank_colors.get(rank, UI_COLOR)
                 if highlighted:
                     colour = (255, 230, 140)
@@ -1627,14 +1642,23 @@ class RenderMixin:
                 else:
                     text = self.text(self.font_small, "—", colour)
                     surface.blit(text, (250 - text.get_width(), y))
-                values = (
+                values = [
                     (f"{rank}", 80),
                     (f"{int(entry['score'])}", 330),
                     (f"{int(entry['wave'])}", 410),
-                    (f"{int(entry['avatars'])}", 500),
+                ]
+                if daily:
+                    mode_text = MODE_LABELS.get(entry_mode, "STANDARD")
+                    mode_colour = _SCORE_MODE_COLORS.get(
+                        entry_mode, UI_COLOR)
+                    text = self.text(self.font_small, mode_text, mode_colour)
+                    surface.blit(text, (560 - text.get_width(), y))
+                else:
+                    values.append((f"{int(entry['avatars'])}", 500))
+                values.extend((
                     (f"{entry['bunker']:.1f}%", 630),
                     (f"{entry['accuracy']:.1f}%", 750),
-                )
+                ))
                 for value, right in values:
                     text = self.text(self.font_small, value, colour)
                     surface.blit(text, (right - text.get_width(), y))
@@ -1700,14 +1724,10 @@ class RenderMixin:
 
             mode = MODE_LABELS.get(getattr(self, "mode", "standard"),
                                    "STANDARD")
-            if getattr(self, "mode", "") == "daily" and self.daily_key:
-                mode += f"  {self.daily_key}"
-                mode += ("  READY" if getattr(self, "daily_available", True)
-                         else "  DONE")
             mode_line = self.text(
                 self.font_tiny,
-                f"MODE: {mode}    [1] STANDARD   [2] DAILY   "
-                f"[3] CLASSIC    F2 SETTINGS",
+                f"MODE: {mode}    [1] STANDARD   [2] CLASSIC   "
+                f"F2 SETTINGS",
                 (255, 220, 120))
             surface.blit(mode_line,
                          (WIDTH // 2 - mode_line.get_width() // 2, 246))
@@ -1735,7 +1755,7 @@ class RenderMixin:
             pulse = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() / 350)
             start_color = (int(150 + 105 * pulse),) * 3
             start = self.text(
-                self.font_mid, "ENTER START   ·   1/2/3 SELECT MODE",
+                self.font_mid, "ENTER START   ·   1/2 SELECT MODE",
                 start_color)
             # Below the painted cover title, above the floor line.
             surface.blit(start, (WIDTH // 2 - start.get_width() // 2, 524))
@@ -1852,7 +1872,7 @@ class RenderMixin:
             ("CRT FILTER", "F3   [ / ]  INTENSITY"),
             ("FULLSCREEN", "F11  or  ALT+ENTER"),
             ("NASA STORY", "←/→ PREV/NEXT  C COPY RESULT"),
-            ("MODES", "1 STANDARD  2 DAILY  3 CLASSIC"),
+            ("MODES", "1 STANDARD  2 CLASSIC"),
             ("START", "ENTER"),
             ("QUIT", "ESC  (OR LEAVE FULLSCREEN)"),
         )
@@ -2176,7 +2196,7 @@ class RenderMixin:
             ("BRONZE", "no lives lost; +100"),
             ("GRADE", "five-star rating from score, accuracy, bunker, chains, medals"),
             ("STANDARD", "every current system; separate board"),
-            ("DAILY", "fixed date seed; one board per local date"),
+            ("DAILY", "today's Standard and Classic runs, mixed; a board, not a mode"),
             ("CLASSIC", "original arcade grunts, bunkers and cannon; no extras"),
         )
         for i, (key, description) in enumerate(lines):
@@ -2450,8 +2470,6 @@ class RenderMixin:
             UI_COLOR)
         surface.blit(line, (WIDTH // 2 - line.get_width() // 2, 230))
         mode = MODE_LABELS.get(getattr(self, "mode", "standard"), "STANDARD")
-        if getattr(self, "mode", "") == "daily" and self.daily_key:
-            mode += f" {self.daily_key}"
         detail = self.text(
             self.font_small,
             f"ACCURACY {stats['accuracy']:.1f}%    "
@@ -2494,12 +2512,11 @@ class RenderMixin:
         # alpha changes.  Repainting the full-screen layer every frame was
         # pure waste, so keep it and swap it in with a new alpha.
         signature = (
-            self.score, self.wave, self.last_rank, id(story),
-            bool(getattr(self, "story_loading", False)),
+            self.score, self.wave, self.last_rank, self.last_daily_rank,
+            id(story), bool(getattr(self, "story_loading", False)),
             self.avatars_killed, self.shots_fired, self.shots_hit,
             self.bunker_cells_shot, self.bunker_cells_total,
-            getattr(self, "mode", "standard"),
-            getattr(self, "daily_available", True),
+            getattr(self, "run_mode", getattr(self, "mode", "standard")),
         )
         layer = getattr(self, "_gameover_layer", None)
         if layer is None or getattr(self, "_gameover_sig", None) != signature:
@@ -2550,10 +2567,9 @@ class RenderMixin:
         score_x = (WIDTH - total) // 2
         score_y = 128
         badge_y = score_y + (score.get_height() - badge.get_height()) // 2
-        mode = MODE_LABELS.get(getattr(self, "mode", "standard"), "STANDARD")
-        if getattr(self, "mode", "") == "daily" and not getattr(
-                self, "daily_available", True):
-            mode += " PRACTICE"
+        mode = MODE_LABELS.get(
+            getattr(self, "run_mode", getattr(self, "mode", "standard")),
+            "STANDARD")
         line = self.text(
             self.font_small,
             f"AVATARS {stats['avatars']}   BUNKER {stats['bunker']:.1f}%   "
@@ -2562,6 +2578,11 @@ class RenderMixin:
             rank = self.text(self.font_mid,
                              f"NEW HIGH SCORE  #{self.last_rank}",
                              (255, 225, 120))
+        elif self.last_daily_rank is not None:
+            rank = self.text(
+                self.font_tiny,
+                "OUTSIDE THE MODE TOP 100 · SAVED TO TODAY'S DAILY BOARD",
+                UI_DIM)
         else:
             rank = self.text(self.font_small,
                              "DID NOT MAKE THE TOP 100", UI_DIM)

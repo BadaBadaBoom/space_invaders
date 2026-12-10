@@ -1,33 +1,27 @@
-"""Game modes and deterministic daily-challenge helpers."""
+"""Game modes and the shared daily score-board helpers."""
 
 from __future__ import annotations
 
-import hashlib
 from datetime import date
 
-MODES = ("standard", "daily", "classic")
+# Only two playable modes. The Daily board is a view of today's runs from
+# both modes, not a mode of its own.
+MODES = ("standard", "classic")
 MODE_LABELS = {
     "standard": "STANDARD",
-    "daily": "DAILY",
     "classic": "CLASSIC",
 }
 MODE_DESCRIPTIONS = {
     "standard": "wave scripts, bosses, modules and mutators",
-    "daily": "fixed-seed standard run; one board per date",
-    "classic": "formation, UFO and divers only",
+    "classic": "original arcade formation, bunkers and cannon",
 }
+SCORE_BOARDS = ("standard", "daily", "classic")
 DAILY_BOARD_DAYS = 60
 
 
 def today_key() -> str:
     """Local-calendar date key used by the daily board."""
     return date.today().isoformat()
-
-
-def daily_seed(key: str) -> int:
-    """Stable seed from a YYYY-MM-DD key, independent of Python's hash seed."""
-    digest = hashlib.sha256(f"space-invaders-daily:{key}".encode("utf-8")).digest()
-    return int.from_bytes(digest[:8], "big")
 
 
 def mode_label(mode: str) -> str:

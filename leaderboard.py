@@ -1,4 +1,4 @@
-"""Persistent top-100 high-score boards, split by game mode."""
+"""Persistent Standard/Classic top-100 boards and the mixed Daily board."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import random
 from pathlib import Path
 
 from config import LEADERBOARD_SIZE, SCORES_FILE, clamp
-from modes import DAILY_BOARD_DAYS, MODES, today_key
+from modes import DAILY_BOARD_DAYS, MODES, SCORE_BOARDS, today_key
 
 
 # One-word handles for the board. A finished run is stamped with one when it
@@ -63,7 +63,7 @@ def _empty_boards() -> dict:
 
 
 class Leaderboard:
-    """Persistent top-100 boards for Standard, Classic and Daily runs."""
+    """Two mode top-100 boards plus a date-keyed all-runs Daily board."""
 
     def __init__(self, path: Path | None = None, board: str = "standard",
                  daily_key: str | None = None) -> None:
@@ -77,13 +77,22 @@ class Leaderboard:
     # -- serialisation ----------------------------------------------------- #
 
     @staticmethod
-    def _clean_list(raw: object) -> list[dict[str, float | str]]:
+    def _clean_list(raw: object, *, default_mode: str = "standard",
+                    fixed_mode: str | None = None,
+                    limit: int | None = LEADERBOARD_SIZE
+                    ) -> list[dict[str, float | str]]:
         if not isinstance(raw, list):
             return []
         entries = [Leaderboard.clean_entry(item) for item in raw]
         entries = [entry for entry in entries if entry is not None]
+        for entry in entries:
+            if fixed_mode in MODES:
+                entry["mode"] = fixed_mode
+            elif entry.get("mode") not in MODES:
+                entry["mode"] = (default_mode
+                                 if default_mode in MODES else "standard")
         entries.sort(key=_score_order)
-        return entries[:LEADERBOARD_SIZE]
+        return entries if limit is None else entries[:limit]
 
     def load_data(self) -> dict:
         try:
@@ -101,17 +110,21 @@ class Leaderboard:
         if not isinstance(boards, dict):
             boards = {}
         out = _empty_boards()
-        out["standard"] = self._clean_list(boards.get("standard", []))
-        out["classic"] = self._clean_list(boards.get("classic", []))
+        out["standard"] = self._clean_list(
+            boards.get("standard", []), fixed_mode="standard")
+        out["classic"] = self._clean_list(
+            boards.get("classic", []), fixed_mode="classic")
         daily_raw = boards.get("daily", {})
         if isinstance(daily_raw, dict):
             keys = sorted(str(key) for key in daily_raw
                           if isinstance(key, str))[-DAILY_BOARD_DAYS:]
             for key in keys:
-                cleaned = self._clean_list(daily_raw[key])
+                # Old Daily-mode rows used Standard rules; tag them as such.
+                cleaned = self._clean_list(
+                    daily_raw[key], default_mode="standard", limit=None)
                 if cleaned:
                     out["daily"][key] = cleaned
-        return {"version": 2, "boards": out}
+        return {"version": 3, "boards": out}
 
     def save(self) -> None:
         try:
@@ -136,7 +149,7 @@ class Leaderboard:
 
     def set_board(self, board: str, daily_key: str | None = None) -> None:
         """Point the live ``entries`` property at another board."""
-        self.board = board if board in MODES else "standard"
+        self.board = board if board in SCORE_BOARDS else "standard"
         self.daily_key = (daily_key or today_key()
                           if self.board == "daily" else None)
         self.entries = self._board_list(self.board, self.daily_key)
@@ -195,24 +208,74 @@ class Leaderboard:
         entry["accuracy"] = round(clamp(float(entry["accuracy"]), 0.0, 100.0), 2)
         grade = str(raw.get("grade", "")).upper()[:1]
         entry["grade"] = grade if grade in ("S", "A", "B", "C", "D") else ""
+        mode = str(raw.get("mode", "")).lower()
+        entry["mode"] = mode if mode in MODES else ""
         return entry
 
     def add(self, entry: dict[str, float | str]) -> int | None:
-        """Insert a finished run into the selected board; return its rank."""
+        """Insert a run into the selected board; return its rank."""
         cleaned = self.clean_entry(entry)
         if cleaned is None:
             return None
+        board = self.board
+        if board == "daily":
+            mode = str(cleaned.get("mode") or "standard")
+            cleaned["mode"] = mode if mode in MODES else "standard"
+            rows = self._board_list("daily", self.daily_key)
+            limit = None
+        else:
+            cleaned["mode"] = board
+            rows = self._board_list(board)
+            limit = LEADERBOARD_SIZE
         if not cleaned["name"]:
-            taken = {str(row["name"]) for row in self.entries if row["name"]}
+            taken = {str(row["name"]) for row in rows if row["name"]}
             cleaned["name"] = random_name(taken)
-        self.entries.append(cleaned)
-        self.entries.sort(key=_score_order)
-        del self.entries[LEADERBOARD_SIZE:]
+        rows.append(cleaned)
+        rows.sort(key=_score_order)
+        if limit is not None:
+            del rows[limit:]
         self.save()
-        for rank, saved in enumerate(self.entries, start=1):
+        for rank, saved in enumerate(rows, start=1):
             if saved is cleaned:
                 return rank
         return None
+
+    def record(self, mode: str,
+               entry: dict[str, float | str]
+               ) -> tuple[int | None, int | None]:
+        """Post a run to its mode board and today's mixed Daily board.
+
+        The mode board keeps the usual top 100.  The Daily board keeps every
+        run from today, tagged with the mode that produced it.  Returns
+        ``(mode_rank, daily_rank)``; either is None when the entry is invalid
+        or outside that board's cutoff.
+        """
+        mode = mode if mode in MODES else "standard"
+        cleaned = self.clean_entry(entry)
+        if cleaned is None:
+            return None, None
+        cleaned["mode"] = mode
+        mode_rows = self._board_list(mode)
+        daily_rows = self._board_list("daily", today_key())
+        if not cleaned["name"]:
+            taken = {str(row["name"]) for row in mode_rows if row["name"]}
+            taken.update(str(row["name"]) for row in daily_rows if row["name"])
+            cleaned["name"] = random_name(taken)
+        mode_rows.append(cleaned)
+        mode_rows.sort(key=_score_order)
+        del mode_rows[LEADERBOARD_SIZE:]
+        mode_rank = next(
+            (rank for rank, saved in enumerate(mode_rows, start=1)
+             if saved is cleaned), None)
+
+        daily_entry = dict(cleaned)
+        daily_rows.append(daily_entry)
+        daily_rows.sort(key=_score_order)
+        daily_rank = next(
+            (rank for rank, saved in enumerate(daily_rows, start=1)
+             if saved is daily_entry), None)
+        self.save()
+        return mode_rank, daily_rank
 
     def clear(self) -> int:
         """Erase the selected board; return how many entries were removed."""

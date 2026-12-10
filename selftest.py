@@ -125,7 +125,7 @@ from deps import metal, np
 from entities import Alien, Bullet, Drifter, Mine, PowerUp, Shield, Ufo
 from game import Game
 from leaderboard import Leaderboard, _score_order
-from modes import MODE_LABELS, MODES, daily_seed, today_key
+from modes import MODE_LABELS, MODES, SCORE_BOARDS, today_key
 from profile import (DEFAULT_PROFILE, load_profile, record_run, save_profile)
 from render import alien_look
 from settings import (DEFAULT_SETTINGS, SETTINGS_ITEMS, load_settings,
@@ -894,13 +894,12 @@ def check_profile() -> None:
         assert new_palettes == [] and new_achievements == []
         assert loaded["runs"] == 2
 
-        # Daily runs claim a date and build a consecutive-day streak.
-        class DailyRun:
+        # Any scored run advances the day streak once; extra same-day runs
+        # do not double-count it.
+        class StandardRun:
             score = 1000
             wave = 3
-            mode = "daily"
-            daily_available = True
-            daily_key = "2026-12-09"
+            mode = "standard"
             bosses_killed = 0
             modules_destroyed = 0
             gold_medals = 0
@@ -911,46 +910,36 @@ def check_profile() -> None:
             def run_grade() -> str:
                 return "B"
 
-        record_run(loaded, DailyRun(), day_key="2026-12-09")
-        assert loaded["daily_runs"] == 1
+        record_run(loaded, StandardRun(), day_key="2026-12-09")
         assert loaded["daily_claimed"] == "2026-12-09"
         assert loaded["daily_streak"] == 1
-        DailyRun.daily_key = "2026-12-10"
-        record_run(loaded, DailyRun(), day_key="2026-12-10")
-        assert loaded["daily_streak"] == 2
-        DailyRun.daily_key = "2026-12-12"
-        record_run(loaded, DailyRun(), day_key="2026-12-12")
+        daily_runs = loaded["daily_runs"]
+        record_run(loaded, StandardRun(), day_key="2026-12-09")
         assert loaded["daily_streak"] == 1
-
-        # A practice run after the day's score is not recorded at all.
-        before_runs = loaded["runs"]
-        DailyRun.daily_available = False
-        DailyRun.daily_key = "2026-12-13"
-        new_palettes, new_achievements = record_run(
-            loaded, DailyRun(), day_key="2026-12-13")
-        assert new_palettes == [] and new_achievements == []
-        assert loaded["runs"] == before_runs
-        assert loaded["daily_claimed"] == "2026-12-12"
+        assert loaded["daily_runs"] == daily_runs + 1
+        StandardRun.mode = "classic"
+        record_run(loaded, StandardRun(), day_key="2026-12-10")
+        assert loaded["daily_streak"] == 2
+        assert loaded["classic_runs"] == 2
+        record_run(loaded, StandardRun(), day_key="2026-12-12")
+        assert loaded["daily_streak"] == 1
         save_profile(loaded, path)
         assert load_profile(path)["daily_streak"] == 1
 
+        # Both modes post to their own board and the mixed Daily board.
         board = Leaderboard(Path(tmp) / "daily_board.json")
-        daily_game = Game(mode="daily", leaderboard=board)
-        daily_game.score = 999
-        daily_game.wave = 3
-        daily_game.daily_available = False
-        daily_game.pending_record = True
-        daily_game.record_score()
-        assert daily_game.last_rank is None and board.entries == []
-        daily_game.daily_available = True
-        daily_game.pending_record = True
-        daily_game.record_score()
-        assert daily_game.last_rank == 1 and len(board.entries) == 1
-        assert "DAILY" in daily_game.share_text()
-        assert str(daily_game.score) in daily_game.share_text()
-        daily_game.daily_available = False
-        assert "PRACTICE" in daily_game.share_text()
-        daily_game.daily_available = True
+        run_game = Game(mode="standard", leaderboard=board)
+        run_game.score = 999
+        run_game.wave = 3
+        run_game.pending_record = True
+        run_game.record_score()
+        assert run_game.last_rank == 1
+        assert run_game.last_daily_rank == 1
+        assert len(board.entries) == 1
+        daily = board.entries_for("daily", today_key())
+        assert len(daily) == 1 and daily[0]["mode"] == "standard"
+        assert "STANDARD" in run_game.share_text()
+        assert str(run_game.score) in run_game.share_text()
 
         game = Game(settings={"palette": "ice",
                               "unlocked_palettes": ["classic", "ice"]})
@@ -2185,12 +2174,18 @@ def check_leaderboard() -> None:
 
 
 def check_modes() -> None:
-    """Standard, Daily and Classic keep separate boards and rule sets."""
+    """Only Standard and Classic play; Daily is a mixed today-only view."""
     import tempfile
 
-    def entry(score: int, wave: int = 1) -> dict[str, float | str]:
-        return {"score": score, "wave": wave, "avatars": 0,
-                "bunker": 0.0, "accuracy": 0.0}
+    def entry(score: int, wave: int = 1,
+              mode: str | None = None) -> dict[str, float | str]:
+        row: dict[str, float | str] = {
+            "score": score, "wave": wave, "avatars": 0,
+            "bunker": 0.0, "accuracy": 0.0,
+        }
+        if mode:
+            row["mode"] = mode
+        return row
 
     with tempfile.TemporaryDirectory(prefix="si_modes_") as tmp:
         path = Path(tmp) / "modes.json"
@@ -2198,22 +2193,47 @@ def check_modes() -> None:
         board.add(entry(100))
         board.set_board("classic")
         board.add(entry(200, 2))
-        board.set_board("daily", "2026-12-09")
-        board.add(entry(300, 3))
+        board.set_board("daily", today_key())
+        board.add(entry(300, 3, "classic"))
         assert board.best == 300
         assert Leaderboard(path).best == 100
         assert Leaderboard(path, board="classic").best == 200
-        assert Leaderboard(path, board="daily",
-                           daily_key="2026-12-09").best == 300
+        assert Leaderboard(path, board="daily").best == 300
         assert board.entries_for("standard")[0]["score"] == 100
         assert board.entries_for("classic")[0]["score"] == 200
-        assert board.entries_for("daily", "2026-12-09")[0]["score"] == 300
+        daily_rows = board.entries_for("daily", today_key())
+        assert daily_rows[0]["score"] == 300
+        assert daily_rows[0]["mode"] == "classic"
+        assert Leaderboard(path, board="daily").entries[0]["mode"] == "classic"
 
         assert board.clear_board("classic") == 1
         assert board.entries_for("classic") == []
         assert Leaderboard(path).best == 100
-        assert Leaderboard(path, board="daily",
-                           daily_key="2026-12-09").best == 300
+        assert Leaderboard(path, board="daily").best == 300
+
+        # Finished runs post to their mode board and today's mixed board.
+        record = Leaderboard(Path(tmp) / "record.json")
+        assert record.record("standard", entry(100)) == (1, 1)
+        assert record.record("classic", entry(200, 2)) == (1, 1)
+        assert record.record("standard", entry(300, 3)) == (1, 1)
+        assert [row["score"] for row in record.entries_for("standard")] == [
+            300, 100]
+        assert [row["score"] for row in record.entries_for("classic")] == [200]
+        mixed = record.entries_for("daily", today_key())
+        assert [row["score"] for row in mixed] == [300, 200, 100]
+        assert [row["mode"] for row in mixed] == [
+            "standard", "classic", "standard"]
+
+        # The mode boards cut at 100; the Daily board keeps the run anyway.
+        cutoff = Leaderboard(Path(tmp) / "cutoff.json")
+        for i in range(LEADERBOARD_SIZE):
+            cutoff.record("standard", entry(1000 + i))
+        assert len(cutoff.entries_for("standard")) == LEADERBOARD_SIZE
+        mode_rank, daily_rank = cutoff.record("standard", entry(1))
+        assert mode_rank is None, "score below the top 100 kept a mode rank"
+        assert daily_rank == LEADERBOARD_SIZE + 1
+        assert len(cutoff.entries_for("standard")) == LEADERBOARD_SIZE
+        assert len(cutoff.entries_for("daily", today_key())) == LEADERBOARD_SIZE + 1
 
         # A legacy bare-list file migrates into the Standard board.
         legacy = Path(tmp) / "legacy.json"
@@ -2224,35 +2244,29 @@ def check_modes() -> None:
         old = Leaderboard(legacy)
         assert old.board == "standard" and old.best == 55
         assert old.entries_for("classic") == []
-        assert old.entries_for("daily", "2026-12-09") == []
+        assert old.entries_for("daily", today_key()) == []
 
+        # Old Daily-mode rows become Standard-tagged Daily entries.
+        old_daily = Path(tmp) / "old_daily.json"
+        old_daily.write_text(json.dumps({
+            "version": 2,
+            "boards": {
+                "standard": [], "classic": [],
+                "daily": {"2026-12-09": [entry(77)]},
+            },
+        }), encoding="utf-8")
+        migrated = Leaderboard(old_daily)
+        migrated_daily = migrated.entries_for("daily", "2026-12-09")
+        assert migrated_daily[0]["mode"] == "standard"
+
+        assert MODES == ("standard", "classic")
         assert set(MODES) == set(MODE_LABELS)
-        assert daily_seed("2026-12-09") == daily_seed("2026-12-09")
-        assert daily_seed("2026-12-09") != daily_seed("2026-12-10")
+        assert set(SCORE_BOARDS) == {"standard", "daily", "classic"}
+        fallback = Game(mode="daily")
+        assert fallback.mode == "standard"
+        fallback.shutdown()
 
-        # Daily runs are reproducible even with different constructor seeds.
-        board_one = Leaderboard(Path(tmp) / "daily1.json")
-        board_two = Leaderboard(Path(tmp) / "daily2.json")
-        daily_one = Game(seed=1, leaderboard=board_one, mode="daily")
-        daily_two = Game(seed=999, leaderboard=board_two, mode="daily")
-        daily_one.start()
-        daily_two.start()
-        assert daily_one.mode == daily_two.mode == "daily"
-        assert daily_one.daily_key == today_key() == daily_two.daily_key
-        assert daily_one.ufo_timer == daily_two.ufo_timer
-        assert daily_one.dive_timer == daily_two.dive_timer
-        assert daily_one.music_genre == daily_two.music_genre
-        assert [a.x for a in daily_one.aliens] == [a.x for a in daily_two.aliens]
-
-        # Daily and Classic runs record into their own boards.
-        daily_one.score = 1234
-        daily_one.wave = 4
-        daily_one.pending_record = True
-        daily_one.record_score()
-        assert daily_one.last_rank == 1
-        assert daily_one.leaderboard.best == 1234
-        assert daily_one.leaderboard.board == "daily"
-
+        # Classic gameplay stays stripped down and posts to the Classic board.
         classic = Game(seed=5,
                        leaderboard=Leaderboard(Path(tmp) / "classic.json"),
                        mode="classic")
@@ -2291,17 +2305,33 @@ def check_modes() -> None:
         classic.record_score()
         assert classic.leaderboard.board == "classic"
         assert classic.leaderboard.best == 4321
+        classic_daily = classic.leaderboard.entries_for("daily", today_key())
+        assert classic_daily[0]["mode"] == "classic"
+        assert classic_daily[0]["score"] == 4321
 
-        # The score screen cycles boards without changing the active run.
-        mode_game = Game(seed=7,
-                         leaderboard=Leaderboard(Path(tmp) / "view.json"))
-        mode_game.start()
+        # Changing the next run's mode on the game-over card must not relabel
+        # the finished run or open the wrong board.
+        assert "CLASSIC" in classic.share_text()
+        classic.state = "gameover"
+        classic.set_mode("standard")
+        assert classic.run_mode == "classic"
+        assert "CLASSIC" in classic.share_text()
+        classic.show_scores()
+        assert classic.scores_board == "classic"
+
+        # The score screen cycles views without changing the active run, and
+        # the mixed Daily table paints its STANDARD/CLASSIC tags.
+        mode_game = Game(seed=7, leaderboard=record)
         mode_game.show_scores()
         assert mode_game.scores_board == "standard"
+        mode_game.draw(mode_game.canvas)
         mode_game.cycle_scores_board(1)
         assert mode_game.scores_board == "daily"
+        assert mode_game.scores_daily_key == today_key()
+        mode_game.draw(mode_game.canvas)
         mode_game.cycle_scores_board(1)
         assert mode_game.scores_board == "classic"
+        mode_game.draw(mode_game.canvas)
         mode_game.cycle_scores_board(1)
         assert mode_game.scores_board == "standard"
         mode_game.close_scores()
@@ -2783,15 +2813,6 @@ def check_cover_worker() -> None:
             "prefetcher restarted after shutdown")
         game.shutdown()
         game.shutdown()      # idempotent
-
-        daily = Game(seed=92, mode="daily",
-                     leaderboard=Leaderboard(Path(tmp) / "d.json"))
-        previous = daily.cover_prefetcher
-        daily.start()
-        assert previous is not None and not previous.thread.is_alive(), (
-            "daily restart did not join the old cover worker")
-        assert daily.cover_prefetcher is not previous
-        daily.shutdown()
 
 
 def check_music() -> None:

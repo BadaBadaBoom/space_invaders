@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-10
+
+### Modes and boards
+- Standard and Classic are now the only playable modes; the Daily mode,
+  fixed Daily seed, one-attempt rule and practice runs are gone.
+- Daily is a read-only board of every run scored today from either mode,
+  mixed by score and tagged cyan `STANDARD` or green `CLASSIC`.
+- Standard and Classic keep separate top-100 boards. A run posts to its mode
+  board when it qualifies and always posts to today's Daily board.
+- Daily rows outside a mode's top 100 are still kept on the Daily board.
+- Old Daily-mode rows migrate to Standard-tagged Daily rows.
+- Mode selection is `1` Standard / `2` Classic; Daily remains available as a
+  score-screen tab.
+
 ## 2026-12-09
 
 ### Scoring and flow
