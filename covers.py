@@ -114,6 +114,26 @@ def _rect(x: float, y: float, w: float, h: float) -> pygame.Rect:
                        max(1, round(w)), max(1, round(h)))
 
 
+def _surface(size: tuple[int, int], flags: int = 0) -> pygame.Surface:
+    """Create a cover surface without asking the display for its format.
+
+    Covers are painted on a worker thread.  ``pygame.Surface(size, flags)``
+    with no depth copies the *display* surface's pixel format, which the main
+    thread can free and recreate while flipping; that race crashed the worker
+    in ``surface_init``.  An explicit 32-bit depth keeps this thread
+    independent of the display.
+    """
+    return pygame.Surface(size, flags, 32)
+
+
+def _array_surface(array) -> pygame.Surface:
+    """Blit an RGB array into an explicit-depth surface."""
+    w, h = array.shape[0], array.shape[1]
+    surf = _surface((w, h))
+    pygame.surfarray.blit_array(surf, array)
+    return surf
+
+
 # --------------------------------------------------------------------------- #
 # Palette
 # --------------------------------------------------------------------------- #
@@ -175,7 +195,7 @@ def _gradient(w: int, h: int, top: tuple[int, int, int],
     # Ordered dither: an 8-bit sky this dark banded badly without it.
     noise = np.random.default_rng(0x5EEDC0DE).uniform(-1.2, 1.2, (w, h, 1))
     arr = np.clip(arr + noise, 0, 255).astype(np.uint8)
-    return pygame.surfarray.make_surface(arr)
+    return _array_surface(arr)
 
 
 def _soft_circle(target: pygame.Surface, cx: float, cy: float, radius: float,
@@ -183,7 +203,7 @@ def _soft_circle(target: pygame.Surface, cx: float, cy: float, radius: float,
     """An airbrushed disc, built small and scaled up."""
     radius = max(2.0, float(radius))
     size = 48
-    small = pygame.Surface((size, size), pygame.SRCALPHA)
+    small = _surface((size, size), pygame.SRCALPHA)
     centre = size // 2
     for i in range(10, 0, -1):
         r = int((centre - 2) * i / 10)
@@ -198,7 +218,7 @@ def _soft_ellipse(target: pygame.Surface, cx: float, cy: float, rx: float,
                   ry: float, colour: tuple[int, int, int], alpha: int) -> None:
     rx = max(2.0, float(rx))
     ry = max(2.0, float(ry))
-    small = pygame.Surface((64, 32), pygame.SRCALPHA)
+    small = _surface((64, 32), pygame.SRCALPHA)
     pygame.draw.ellipse(small, (*colour, alpha), (2, 2, 60, 28))
     scaled = pygame.transform.smoothscale(small, (int(rx * 2), int(ry * 2)))
     target.blit(scaled, (int(cx - rx), int(cy - ry)))
@@ -236,7 +256,7 @@ def _stars(art: pygame.Surface, rng: random.Random,
 def _nebula(art: pygame.Surface, rng: random.Random,
             pal: dict[str, object]) -> None:
     w, h = art.get_size()
-    small = pygame.Surface((200, 150), pygame.SRCALPHA)
+    small = _surface((200, 150), pygame.SRCALPHA)
     for _ in range(rng.randint(6, 10)):
         colour = rng.choice((pal["accent"], pal["accent2"], pal["rim"]))
         rect = _rect(rng.uniform(-50, 200), rng.uniform(-40, 150),
@@ -286,9 +306,8 @@ def _planet(art: pygame.Surface, rng: random.Random,
     glow = np.exp(-(((xs - hx) ** 2 + (ys - hy) ** 2) / 0.055))
     rgb += glow[..., None] * np.array((26.0, 20.0, 10.0), dtype=np.float32)
 
-    surf = pygame.Surface((size, size), pygame.SRCALPHA)
-    surf.blit(pygame.surfarray.make_surface(
-        np.clip(rgb, 0, 255).astype(np.uint8)), (0, 0))
+    surf = _surface((size, size), pygame.SRCALPHA)
+    surf.blit(_array_surface(np.clip(rgb, 0, 255).astype(np.uint8)), (0, 0))
 
     if craters and radius <= 95:
         for _ in range(rng.randint(5, 12)):
@@ -310,7 +329,7 @@ def _planet(art: pygame.Surface, rng: random.Random,
                     math.radians(96), math.radians(188),
                     max(1, radius // 60))
 
-    mask = pygame.Surface((size, size), pygame.SRCALPHA)
+    mask = _surface((size, size), pygame.SRCALPHA)
     pygame.draw.circle(mask, (255, 255, 255, 255), (c, c), radius)
     surf.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
     art.blit(surf, (cx - c, cy - c))
@@ -319,7 +338,7 @@ def _planet(art: pygame.Surface, rng: random.Random,
 def _rings(art: pygame.Surface, pal: dict[str, object],
            cx: int, cy: int, radius: int, front: bool) -> None:
     w, h = art.get_size()
-    layer = pygame.Surface((w, h), pygame.SRCALPHA)
+    layer = _surface((w, h), pygame.SRCALPHA)
     bands = (
         (1.000, 0.017, _blend(pal["rim"], pal["paper"], 0.30), 150),
         (0.962, 0.038, _blend(pal["accent"], pal["paper"], 0.20), 190),
@@ -360,7 +379,7 @@ def _comet(art: pygame.Surface, rng: random.Random,
     y = rng.uniform(h * 0.14, h * 0.36)
     angle = rng.uniform(math.pi * 1.13, math.pi * 1.40)
     length = rng.uniform(w * 0.12, w * 0.26)
-    tail = pygame.Surface((w, h), pygame.SRCALPHA)
+    tail = _surface((w, h), pygame.SRCALPHA)
     dx, dy = math.cos(angle), math.sin(angle)
     px, py = -dy, dx
     steps = 90
@@ -423,7 +442,7 @@ def _ridge(art: pygame.Surface, rng: random.Random,
     pts = _ridge_points(rng, w, y, amp)
     poly = [(-20.0, h + 40.0), *pts, (w + 20.0, h + 40.0)]
 
-    layer = pygame.Surface((w, h), pygame.SRCALPHA)
+    layer = _surface((w, h), pygame.SRCALPHA)
     pygame.draw.polygon(layer, (*colour, 255), _pts(poly))
 
     if shade:
@@ -615,7 +634,7 @@ def _beam(art: pygame.Surface, rng: random.Random, pal: dict[str, object],
           top_half: float, bottom_half: float) -> None:
     height = max(2, y_bottom - y_top)
     width = int(bottom_half * 2 + 12)
-    surf = pygame.Surface((width, height), pygame.SRCALPHA)
+    surf = _surface((width, height), pygame.SRCALPHA)
     cx = width / 2.0
     for i in range(7):
         shrink = 1.0 - i * 0.115
@@ -650,8 +669,8 @@ def _searchlight(art: pygame.Surface, rng: random.Random,
     length = max(20.0, float(length))
     angle = rng.uniform(-40.0, 40.0)
     half_top = length * rng.uniform(0.05, 0.09)
-    surf = pygame.Surface((int(half_top * 2 + 10), int(length)),
-                          pygame.SRCALPHA)
+    surf = _surface((int(half_top * 2 + 10), int(length)),
+                    pygame.SRCALPHA)
     cx = surf.get_width() / 2.0
     floor = surf.get_height()
     for i in range(6):
@@ -676,7 +695,7 @@ def _rocket_sprite(rng: random.Random, pal: dict[str, object], height: int,
     """A finned 1950s rocket, drawn upright with its exhaust below."""
     hh = float(height)
     hw_max = hh * 0.15
-    surf = pygame.Surface((int(hh * 0.78), int(hh * 1.42)), pygame.SRCALPHA)
+    surf = _surface((int(hh * 0.78), int(hh * 1.42)), pygame.SRCALPHA)
     w, h = surf.get_size()
     cx = w / 2.0
     nose = h * 0.03
@@ -808,7 +827,7 @@ def _saucer_sprite(rng: random.Random, pal: dict[str, object],
                    radius: int) -> pygame.Surface:
     radius = max(8, int(radius))
     size = int(radius * 3.2)
-    surf = pygame.Surface((size, size), pygame.SRCALPHA)
+    surf = _surface((size, size), pygame.SRCALPHA)
     cx = cy = size / 2.0
     hull = _blend(pal["paper"], pal["accent2"], 0.28)
     hull_dark = _blend(hull, pal["ink"], 0.58)
@@ -875,7 +894,7 @@ def _robot_sprite(rng: random.Random, pal: dict[str, object], height: int,
     """
     hh = float(max(18, height))
     pad = hh * 0.07
-    surf = pygame.Surface((int(hh * 0.60), int(hh + pad)), pygame.SRCALPHA)
+    surf = _surface((int(hh * 0.60), int(hh + pad)), pygame.SRCALPHA)
     cx = surf.get_width() / 2.0
     top = float(surf.get_height()) - hh
 
@@ -1016,8 +1035,8 @@ def _astronaut_sprite(rng: random.Random, pal: dict[str, object], height: int,
     """A bubble-helmet astronaut, readable at 40 px and at 110 px."""
     hh = float(height)
     pad = 5
-    surf = pygame.Surface((int(hh * 0.86) + pad * 2, int(hh) + pad * 2),
-                          pygame.SRCALPHA)
+    surf = _surface((int(hh * 0.86) + pad * 2, int(hh) + pad * 2),
+                    pygame.SRCALPHA)
     w = surf.get_width()
     cx = w / 2.0
     top = float(pad)
@@ -1140,8 +1159,8 @@ def _place_astronaut(art: pygame.Surface, rng: random.Random,
 
     def halo(colour: tuple[int, int, int],
              offsets) -> pygame.Surface:
-        surf = pygame.Surface(fig.get_size(), pygame.SRCALPHA)
-        silhouette = pygame.Surface(fig.get_size(), pygame.SRCALPHA)
+        surf = _surface(fig.get_size(), pygame.SRCALPHA)
+        silhouette = _surface(fig.get_size(), pygame.SRCALPHA)
         mask.to_surface(silhouette, setcolor=(*colour, 255),
                         unsetcolor=(0, 0, 0, 0))
         for dx, dy in offsets:
@@ -1180,7 +1199,7 @@ def _trail(art: pygame.Surface, rng: random.Random,
                     start[1] - direction[1] * length * t
                     + perp[1] * curve * math.sin(math.pi * t)))
 
-    plume = pygame.Surface((w, h), pygame.SRCALPHA)
+    plume = _surface((w, h), pygame.SRCALPHA)
     base_radius = _clamp(length * 0.052, 10.0, 26.0)
 
     def ribbon(radius_scale: float, colour_a: tuple[int, int, int],
@@ -1265,7 +1284,7 @@ def _tracked(font: pygame.font.Font, text: str,
     glyphs = [font.render(ch, True, colour) for ch in text]
     height = max((g.get_height() for g in glyphs), default=1)
     width = sum(g.get_width() for g in glyphs) + tracking * max(0, len(glyphs) - 1)
-    surf = pygame.Surface((max(1, width), height), pygame.SRCALPHA)
+    surf = _surface((max(1, width), height), pygame.SRCALPHA)
     x = 0
     for glyph in glyphs:
         surf.blit(glyph, (x, 0))
@@ -1279,7 +1298,7 @@ def _cover_text(art: pygame.Surface, rng: random.Random,
 
     # A soft ink wash behind the type, grounding the cover.
     band_h = int(h * 0.38)
-    band = pygame.Surface((w, band_h), pygame.SRCALPHA)
+    band = _surface((w, band_h), pygame.SRCALPHA)
     for i in range(band_h):
         alpha = int(132 * (i / max(1, band_h - 1)) ** 2.1)
         pygame.draw.line(band, (7, 6, 14, alpha), (0, i), (w, i))
@@ -1792,7 +1811,7 @@ def _age(art: pygame.Surface, rng: random.Random,
     arr += npr.normal(0.0, 4.2, (w, h)).astype(np.float32)[..., None]
 
     # Low-frequency paper mottling: cheap blur of a 10x8 noise field.
-    low = pygame.Surface((10, 8))
+    low = _surface((10, 8))
     grain = npr.normal(128.0, 12.0, (10, 8)).clip(0, 255).astype(np.uint8)
     pygame.surfarray.blit_array(low, np.repeat(grain[:, :, None], 3, axis=2))
     mott = (pygame.surfarray.array3d(
@@ -1818,7 +1837,7 @@ def _age(art: pygame.Surface, rng: random.Random,
 
     for _ in range(rng.randint(0, 4)):
         spot_r = rng.randint(6, 20)
-        spot = pygame.Surface((spot_r * 2, spot_r * 2), pygame.SRCALPHA)
+        spot = _surface((spot_r * 2, spot_r * 2), pygame.SRCALPHA)
         pygame.draw.circle(spot, (96, 66, 42, rng.randint(8, 18)),
                            (spot_r, spot_r), spot_r)
         art.blit(spot, (rng.randrange(w), rng.randrange(h)))

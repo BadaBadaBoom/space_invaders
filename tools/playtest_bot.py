@@ -189,79 +189,83 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="si_playtest_") as tmp:
         game = Game(seed=args.seed,
                     leaderboard=Leaderboard(pathlib.Path(tmp) / "scores.json"))
-        game.start()
-        game.invincible = True
-        wave_start_sim = 0.0
-        sim_time = 0.0
-        wall_start = time.perf_counter()
-        last_wave = game.wave
-        saved: set[int] = set()
-        wave_log: list[dict] = []
-        print(f"playtest start: wave {game.wave}, invincible={game.invincible}",
-              flush=True)
+        try:
+            game.start()
+            game.invincible = True
+            wave_start_sim = 0.0
+            sim_time = 0.0
+            wall_start = time.perf_counter()
+            last_wave = game.wave
+            saved: set[int] = set()
+            wave_log: list[dict] = []
+            print(f"playtest start: wave {game.wave}, "
+                  f"invincible={game.invincible}", flush=True)
 
-        while game.wave < TARGET_WAVE and sim_time < SIM_LIMIT:
-            move, fire = drive(game)
-            game.update(DT, move, fire)
-            game.update_effects(DT)
-            game.update_feedback(DT)
-            sim_time += DT
-            if not HEADLESS:
-                game.draw(game.canvas)
-                game.present(screen)
-                pygame.display.flip()
+            while game.wave < TARGET_WAVE and sim_time < SIM_LIMIT:
+                move, fire = drive(game)
+                game.update(DT, move, fire)
+                game.update_effects(DT)
+                game.update_feedback(DT)
+                sim_time += DT
+                if not HEADLESS:
+                    game.draw(game.canvas)
+                    game.present(screen)
+                    pygame.display.flip()
+                    for event in pygame.event.get():
+                        if event.type == pygame.QUIT:
+                            return 1
+                        if (event.type == pygame.KEYDOWN
+                                and event.key == pygame.K_ESCAPE):
+                            return 1
+                    if game.wave not in saved and game.wave_intro_time > 0:
+                        saved.add(game.wave)
+                        pygame.image.save(
+                            screen, OUT / f"wave{game.wave:02d}_screen.png")
+                        pygame.image.save(
+                            game.canvas, OUT / f"wave{game.wave:02d}.png")
+                    clock.tick(60)
+                if game.wave != last_wave:
+                    wave_log.append({
+                        "wave_cleared": last_wave,
+                        "new_wave": game.wave,
+                        "score": game.score,
+                        "medal": game.last_wave_medal,
+                        "seconds": round(sim_time - wave_start_sim, 2),
+                    })
+                    print(f"wave {last_wave} cleared in "
+                          f"{wave_log[-1]['seconds']}s, score {game.score}, "
+                          f"medal {game.last_wave_medal or '-'}", flush=True)
+                    last_wave = game.wave
+                    wave_start_sim = sim_time
+
+            result = summary(game, sim_time)
+            result["wave_log"] = wave_log
+            result["stalled"] = game.wave < TARGET_WAVE
+            result["wall_seconds"] = round(time.perf_counter() - wall_start, 2)
+            (OUT / "result.json").write_text(
+                json.dumps(result, indent=2) + "\n", encoding="utf-8")
+            print(json.dumps(result, indent=2), flush=True)
+
+            if HEADLESS:
+                return 0 if not result["stalled"] else 1
+
+            # Join the cover painter before drawing the summary / quitting.
+            game.shutdown()
+            draw_summary(game, result)
+            pygame.image.save(screen, OUT / "summary_screen.png")
+            end = time.perf_counter() + 8.0
+            while time.perf_counter() < end:
                 for event in pygame.event.get():
                     if event.type == pygame.QUIT:
-                        return 1
+                        end = 0
                     if (event.type == pygame.KEYDOWN
                             and event.key == pygame.K_ESCAPE):
-                        return 1
-                if game.wave not in saved and game.wave_intro_time > 0:
-                    saved.add(game.wave)
-                    pygame.image.save(
-                        screen, OUT / f"wave{game.wave:02d}_screen.png")
-                    pygame.image.save(
-                        game.canvas, OUT / f"wave{game.wave:02d}.png")
-                clock.tick(60)
-            if game.wave != last_wave:
-                wave_log.append({
-                    "wave_cleared": last_wave,
-                    "new_wave": game.wave,
-                    "score": game.score,
-                    "medal": game.last_wave_medal,
-                    "seconds": round(sim_time - wave_start_sim, 2),
-                })
-                print(f"wave {last_wave} cleared in "
-                      f"{wave_log[-1]['seconds']}s, score {game.score}, "
-                      f"medal {game.last_wave_medal or '-'}", flush=True)
-                last_wave = game.wave
-                wave_start_sim = sim_time
-
-        result = summary(game, sim_time)
-        result["wave_log"] = wave_log
-        result["stalled"] = game.wave < TARGET_WAVE
-        result["wall_seconds"] = round(time.perf_counter() - wall_start, 2)
-        (OUT / "result.json").write_text(
-            json.dumps(result, indent=2) + "\n", encoding="utf-8")
-        print(json.dumps(result, indent=2), flush=True)
-
-        if HEADLESS:
-            pygame.quit()
+                        end = 0
+                clock.tick(30)
             return 0 if not result["stalled"] else 1
-
-        draw_summary(game, result)
-        pygame.image.save(screen, OUT / "summary_screen.png")
-        end = time.perf_counter() + 8.0
-        while time.perf_counter() < end:
-            for event in pygame.event.get():
-                if event.type == pygame.QUIT:
-                    end = 0
-                if (event.type == pygame.KEYDOWN
-                        and event.key == pygame.K_ESCAPE):
-                    end = 0
-            clock.tick(30)
-        pygame.quit()
-        return 0 if not result["stalled"] else 1
+        finally:
+            game.shutdown()
+            pygame.quit()
 
 
 if __name__ == "__main__":

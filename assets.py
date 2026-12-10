@@ -129,7 +129,9 @@ def make_pulp_background(rng: random.Random) -> pygame.Surface:
         return covers.make_cover(rng, WIDTH, HEIGHT)
 
     # Minimal fallback if numpy/covers is unavailable.
-    art = pygame.Surface((WIDTH, HEIGHT))
+    # Explicit depth: this also runs on the cover worker, and asking pygame
+    # for the display format from another thread races with display.flip().
+    art = pygame.Surface((WIDTH, HEIGHT), 0, 32)
     top, bottom = (10, 12, 30), (34, 20, 42)
     for y in range(0, HEIGHT, 4):
         t = y / (HEIGHT - 1)

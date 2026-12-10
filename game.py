@@ -215,10 +215,13 @@ class CoverPrefetcher:
         self.lock = threading.Lock()
         self.ready: pygame.Surface | None = None
         self.thread: threading.Thread | None = None
+        self._closing = False
         self._start_next()
 
     def _start_next(self) -> None:
         """Launch a worker to render the next cover."""
+        if self._closing:
+            return
         seed = self.rng.getrandbits(48)
         self.thread = threading.Thread(
             target=self._render, args=(seed,), daemon=True)
@@ -236,11 +239,24 @@ class CoverPrefetcher:
 
     def start_next(self) -> None:
         """Start the next cover only when no render is already in flight."""
+        if self._closing:
+            return
         if self.ready is not None:
             return
         if self.thread is not None and self.thread.is_alive():
             return
         self._start_next()
+
+    def shutdown(self) -> None:
+        """Stop prefetching and wait for the in-flight cover to finish.
+
+        The renderer touches pygame state, so it must not be alive when the
+        display is torn down (``pygame.quit()``).  Idempotent.
+        """
+        self._closing = True
+        thread = self.thread
+        if thread is not None and thread.is_alive():
+            thread.join()
 
     def take(self, block: bool = False, timeout: float | None = None,
              start_next: bool = False) -> pygame.Surface | None:
@@ -678,11 +694,18 @@ class Game(RenderMixin):
             self.daily_key = today_key()
             self.daily_seed = daily_seed(self.daily_key)
             self.rng.seed(self.daily_seed)
+            if self.cover_prefetcher is not None:
+                self.cover_prefetcher.shutdown()
             self.cover_prefetcher = None
         self._apply_mode_board()
         self.reset()
         self.state = "playing"
         self.begin_wave_intro(cleared=False)
+
+    def shutdown(self) -> None:
+        """Stop background pygame work before the display is torn down."""
+        if self.cover_prefetcher is not None:
+            self.cover_prefetcher.shutdown()
 
     def wave_intro_hints(self) -> list[str]:
         """First-appearance hints for the later archetypes."""

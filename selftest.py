@@ -177,6 +177,7 @@ def selftest(seconds: float) -> int:
     check_crt()
     check_backgrounds(scores)
     check_cover_scenes()
+    check_cover_worker()
     check_music()
     check_music_player()
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
@@ -227,6 +228,7 @@ def selftest(seconds: float) -> int:
           f"waves {waves_seen}, score {hits}, state {game.state}, "
           f"shields eroded: {eroded_seen}")
     tempdir.cleanup()
+    game.shutdown()
     pygame.quit()
     return 0
 
@@ -2676,7 +2678,13 @@ def check_stats() -> None:
 
 def check_cover_scenes() -> None:
     """Every composition paints cleanly, and the robot invasion is wired up."""
-    from covers import SCENES, _gradient, _palette
+    from covers import SCENES, _array_surface, _gradient, _palette, _surface
+
+    # Worker-thread covers must never ask the display for its pixel format.
+    assert _surface((4, 4), pygame.SRCALPHA).get_bitsize() == 32
+    red = np.zeros((4, 4, 3), dtype=np.uint8)
+    red[:, :, 0] = 255
+    assert tuple(_array_surface(red).get_at((0, 0)))[:3] == (255, 0, 0)
 
     names = [name for name, _paint, _weight in SCENES]
     assert len(set(names)) == len(names), "duplicate scene name"
@@ -2690,6 +2698,34 @@ def check_cover_scenes() -> None:
             art = _gradient(400, 300, pal["sky_top"], pal["sky_bottom"])
             paint(art, rng, pal)
             assert art.get_size() == (400, 300), f"{name} resized the canvas"
+
+
+def check_cover_worker() -> None:
+    """Cover workers join on shutdown and never restart afterwards."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="si_cover_worker_") as tmp:
+        game = Game(seed=91,
+                    leaderboard=Leaderboard(Path(tmp) / "a.json"))
+        prefetcher = game.cover_prefetcher
+        assert prefetcher is not None and prefetcher.thread is not None
+        prefetcher.shutdown()
+        assert not prefetcher.thread.is_alive(), "cover worker survived join"
+        old_thread = prefetcher.thread
+        prefetcher.start_next()
+        assert prefetcher.thread is old_thread, (
+            "prefetcher restarted after shutdown")
+        game.shutdown()
+        game.shutdown()      # idempotent
+
+        daily = Game(seed=92, mode="daily",
+                     leaderboard=Leaderboard(Path(tmp) / "d.json"))
+        previous = daily.cover_prefetcher
+        daily.start()
+        assert previous is not None and not previous.thread.is_alive(), (
+            "daily restart did not join the old cover worker")
+        assert daily.cover_prefetcher is not previous
+        daily.shutdown()
 
 
 def check_music() -> None:

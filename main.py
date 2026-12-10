@@ -575,6 +575,7 @@ def main() -> int:
         game.present(screen)
         pygame.display.flip()
 
+    game.shutdown()
     pygame.quit()
     return 0
 

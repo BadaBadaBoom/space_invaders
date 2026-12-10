@@ -111,4 +111,5 @@ def measure(name: str) -> None:
 for state in ("title", "wave1", "boss", "help", "profile", "scores",
               "settings"):
     measure(state)
+game.shutdown()
 pygame.quit()

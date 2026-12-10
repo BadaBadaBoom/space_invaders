@@ -43,6 +43,13 @@
 - Cosmetic ship palettes: Classic, Ice, Solar and Violet.
 - Palette changes ship, HUD lives, dash chevrons, death burst and warp trail.
 
+### Stability fixes
+- Cover painting no longer reads the display surface format from its worker
+  thread; all cover surfaces use explicit 32-bit depth.
+- Cover workers are joined before `pygame.quit()` and before daily-mode
+  prefetcher replacement.
+- Added shutdown regression coverage to the selftest.
+
 ### Tooling and release hygiene
 - GitHub Actions headless selftest workflow (20 s and 90 s).
 - Checked-in invincible play-test/soak bot in `tools/playtest_bot.py`.
