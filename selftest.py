@@ -975,6 +975,13 @@ def check_render_caches() -> None:
     assert game.text(game.font_small, "CACHE TEST", UI_RECORD) is not first
     assert game.text(game.font_tiny, "CACHE TEST", UI_COLOR) is not first
 
+    # Grade medals are cached by grade and size, and paint distinct letters.
+    badge_a = game.grade_badge("A", 30)
+    assert game.grade_badge("A", 30) is badge_a
+    assert badge_a.get_width() == 30 and badge_a.get_height() > 30
+    assert game.grade_badge("B", 30) is not badge_a
+    assert game.grade_badge("A", 20).get_width() == 20
+
     # Invader sprites cache per look/colour/frame and cover their full paint
     # area, including headgear above and the widest leg pose below the box.
     look = alien_look(5)

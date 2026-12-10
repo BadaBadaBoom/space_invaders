@@ -174,7 +174,10 @@ the lives and blink when they are nearly out.
 ## Modes
 
 Choose a mode on the title or game-over screen with `1`, `2` or `3`, or launch
-straight into one with `--mode`.
+straight into one with `--mode`. The selected mode is shown on the title card,
+in the live HUD, and on the game-over card. In particular, **press `3` for
+Classic** before starting the run. Daily and Classic runs use their own boards;
+a Standard run will never appear on the Daily board.
 
 | Mode | Rules | Leaderboard |
 | --- | --- | --- |
@@ -726,7 +729,7 @@ Each entry stores:
 | --- | --- |
 | `RANK` | Board position, 1 = best |
 | `NAME` | The run's random handle |
-| `GRADE` | Run grade from `S` to `D` (score, accuracy, bunker preservation, chains and medals) |
+| `GRADE` | Medal badge containing the run grade from `S` to `D` (score, accuracy, bunker preservation, chains and medals) |
 | `SCORE` | Final score |
 | `WAVE` | Wave reached |
 | `AVATARS` | Floating avatar badges destroyed |
@@ -847,8 +850,9 @@ mode, migrates old lists, isolates Standard/Daily/Classic, reloads correctly
 and records each run once, that daily seeds are stable, that Daily practice
 runs do not post, that consecutive Daily days build/reset streaks, that Classic disables
 bosses, scripts, mutators, drifters, capsules, dash and chains, that the help
-guide paints all six pages, that settings round-trip, clamp bad values and
-scale screen shake, that profile totals unlock achievements and cosmetic
+guide paints all six pages, that grade medals cache by grade and size, that
+settings round-trip, clamp bad values and scale screen shake, that profile
+totals unlock achievements and cosmetic
 palettes without duplication, that shooting statistics follow
 the accuracy/bunker rules above, that the record marquee fires and expires, and
 that the synth is audible, deterministic per seed, and distinct across

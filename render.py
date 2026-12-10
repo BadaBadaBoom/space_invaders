@@ -43,6 +43,7 @@ from config import (
     FIELD_TOP,
     FLOOR_Y,
     GAMEOVER_FADE,
+    GRADE_COLORS,
     HEIGHT,
     HELP_PAGES,
     HIVE_BULLET_COLOR,
@@ -213,6 +214,40 @@ class RenderMixin:
         """The selected cosmetic ship palette colour."""
         palette = str(getattr(self, "settings", {}).get("palette", "classic"))
         return SHIP_PALETTES.get(palette, PLAYER_COLOR)
+
+    def grade_badge(self, grade: str, size: int = 28) -> pygame.Surface:
+        """A cached medal disc with the run grade inside."""
+        grade = grade if grade in GRADE_COLORS else ""
+        key = (grade, size)
+        cache = getattr(self, "_grade_badges", None)
+        if cache is None:
+            cache = {}
+            self._grade_badges = cache
+        badge = cache.get(key)
+        if badge is not None:
+            return badge
+
+        colour = GRADE_COLORS.get(grade, (120, 126, 148))
+        ribbon = tuple(int(c * 0.55) for c in colour)
+        height = size + max(2, size // 6)
+        badge = pygame.Surface((size, height), pygame.SRCALPHA)
+        cx = size // 2
+        radius = max(6, size // 2 - 1)
+        cy = height - radius - 1
+        join_y = cy - radius + 4
+        pygame.draw.polygon(badge, ribbon, (
+            (cx - 6, 1), (cx - 2, 1), (cx - 1, join_y), (cx - 5, join_y)))
+        pygame.draw.polygon(badge, ribbon, (
+            (cx + 6, 1), (cx + 2, 1), (cx + 1, join_y), (cx + 5, join_y)))
+        pygame.draw.circle(badge, (8, 10, 20), (cx, cy), radius)
+        pygame.draw.circle(badge, colour, (cx, cy), radius - 1)
+        pygame.draw.circle(badge, (24, 26, 40), (cx, cy), radius - 4, 1)
+        font = self.font_small if size >= 24 else self.font_tiny
+        label = font.render(grade or "—", True, (16, 18, 30))
+        badge.blit(label, (cx - label.get_width() // 2,
+                           cy - label.get_height() // 2 + 1))
+        cache[key] = badge
+        return badge
 
     def _shade(self, alpha: int) -> pygame.Surface:
         """A full-screen dimming layer, built once per alpha level."""
@@ -1234,8 +1269,9 @@ class RenderMixin:
             getattr(self, "wave_script", ""), "")
         mutator = MUTATOR_LABELS.get(
             getattr(self, "wave_mutator", ""), "")
+        mode = MODE_LABELS.get(getattr(self, "mode", "standard"), "STANDARD")
         parts = [part for part in (
-            script, mutator,
+            mode, script, mutator,
             f"({self.music_genre})" if self.music_genre else "",
         ) if part]
         if parts:
@@ -1392,15 +1428,18 @@ class RenderMixin:
         columns = (
             ("RANK", 80),
             ("GRADE", 250),
-            ("SCORE", 310),
-            ("WAVE", 390),
-            ("AVATARS", 480),
-            ("BUNKER", 610),
-            ("ACCURACY", 740),
+            ("SCORE", 330),
+            ("WAVE", 410),
+            ("AVATARS", 500),
+            ("BUNKER", 630),
+            ("ACCURACY", 750),
         )
         for label, right in columns:
             text = self.text(self.font_tiny, label, (255, 220, 120))
-            surface.blit(text, (right - text.get_width(), 104))
+            if label == "GRADE":
+                surface.blit(text, (right - text.get_width() // 2, 104))
+            else:
+                surface.blit(text, (right - text.get_width(), 104))
         name_head = self.text(self.font_tiny, "NAME", (255, 220, 120))
         surface.blit(name_head, (96, 104))
         pygame.draw.line(surface, (90, 96, 140), (44, 124), (756, 124), 1)
@@ -1408,7 +1447,8 @@ class RenderMixin:
         entries = self.leaderboard.entries_for(mode, daily_key)
         if not entries:
             empty = self.text(self.font_mid, "NO SCORES YET", UI_DIM)
-            hint_text = ("Finish a Daily run to claim today's spot."
+            hint_text = ("Only DAILY-mode runs appear here. "
+                         "Choose 2 on the title card."
                          if mode == "daily"
                          else "Finish a run to claim a spot.")
             hint = self.text(self.font_small, hint_text, UI_DIM)
@@ -1443,14 +1483,20 @@ class RenderMixin:
                 if highlighted:
                     tag = self.text(self.font_tiny, "NEW", (255, 225, 120))
                     surface.blit(tag, (96 + name_text.get_width() + 7, y + 2))
+                grade = str(entry.get("grade") or "")
+                if grade in GRADE_COLORS:
+                    badge = self.grade_badge(grade, 20)
+                    surface.blit(badge, (250 - badge.get_width() // 2, y - 3))
+                else:
+                    text = self.text(self.font_small, "—", colour)
+                    surface.blit(text, (250 - text.get_width(), y))
                 values = (
                     (f"{rank}", 80),
-                    (str(entry.get("grade") or "—"), 250),
-                    (f"{int(entry['score'])}", 310),
-                    (f"{int(entry['wave'])}", 390),
-                    (f"{int(entry['avatars'])}", 480),
-                    (f"{entry['bunker']:.1f}%", 610),
-                    (f"{entry['accuracy']:.1f}%", 740),
+                    (f"{int(entry['score'])}", 330),
+                    (f"{int(entry['wave'])}", 410),
+                    (f"{int(entry['avatars'])}", 500),
+                    (f"{entry['bunker']:.1f}%", 630),
+                    (f"{entry['accuracy']:.1f}%", 750),
                 )
                 for value, right in values:
                     text = self.text(self.font_small, value, colour)
@@ -1551,8 +1597,9 @@ class RenderMixin:
 
             pulse = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() / 350)
             start_color = (int(150 + 105 * pulse),) * 3
-            start = self.text(self.font_mid, "PRESS ENTER TO START",
-                              start_color)
+            start = self.text(
+                self.font_mid, "ENTER START   ·   1/2/3 SELECT MODE",
+                start_color)
             # Below the painted cover title, above the floor line.
             surface.blit(start, (WIDTH // 2 - start.get_width() // 2, 524))
         elif self.state == "paused":
@@ -1986,6 +2033,11 @@ class RenderMixin:
                     pygame.draw.line(surface, (10, 26, 18),
                                      (158, y + 13), (164, y + 4), 2)
 
+        note = self.text(
+            self.font_tiny,
+            "PALETTES UNLOCK VIA GOLD MEDALS, S RANKS AND CAPITAL KILLS.",
+            UI_DIM)
+        surface.blit(note, (WIDTH // 2 - note.get_width() // 2, 492))
         hint = self.text(
             self.font_tiny,
             "UP/DOWN SELECT   LEFT/RIGHT CHANGE   ENTER TOGGLE   "
@@ -2126,13 +2178,21 @@ class RenderMixin:
         title = self.text(self.font_big, "GAME OVER", (255, 110, 130))
         score = self.text(
             self.font_mid,
-            f"SCORE {self.score}   WAVE {self.wave}   GRADE {self.run_grade()}",
+            f"SCORE {self.score}   WAVE {self.wave}",
             UI_COLOR)
+        badge = self.grade_badge(self.run_grade(), 36)
+        total = score.get_width() + 10 + badge.get_width()
+        score_x = (WIDTH - total) // 2
+        score_y = 128
+        badge_y = score_y + (score.get_height() - badge.get_height()) // 2
+        mode = MODE_LABELS.get(getattr(self, "mode", "standard"), "STANDARD")
+        if getattr(self, "mode", "") == "daily" and not getattr(
+                self, "daily_available", True):
+            mode += " PRACTICE"
         line = self.text(
             self.font_small,
-            f"AVATARS KILLED {stats['avatars']}    "
-            f"BUNKERS SHOT {stats['bunker']:.1f}%    "
-            f"ACCURACY {stats['accuracy']:.1f}%", UI_COLOR)
+            f"AVATARS {stats['avatars']}   BUNKER {stats['bunker']:.1f}%   "
+            f"ACC {stats['accuracy']:.1f}%   MODE {mode}", UI_COLOR)
         if self.last_rank is not None:
             rank = self.text(self.font_mid,
                              f"NEW HIGH SCORE  #{self.last_rank}",
@@ -2141,9 +2201,10 @@ class RenderMixin:
             rank = self.text(self.font_small,
                              "DID NOT MAKE THE TOP 100", UI_DIM)
         surface.blit(title, (WIDTH // 2 - title.get_width() // 2, 68))
-        surface.blit(score, (WIDTH // 2 - score.get_width() // 2, 128))
-        surface.blit(line, (WIDTH // 2 - line.get_width() // 2, 160))
-        surface.blit(rank, (WIDTH // 2 - rank.get_width() // 2, 186))
+        surface.blit(score, (score_x, score_y))
+        surface.blit(badge, (score_x + score.get_width() + 10, badge_y))
+        surface.blit(line, (WIDTH // 2 - line.get_width() // 2, 166))
+        surface.blit(rank, (WIDTH // 2 - rank.get_width() // 2, 190))
 
     def draw_gameover_fallback(self, surface: pygame.Surface) -> None:
         """The story card's slot when the NASA feed did not answer."""

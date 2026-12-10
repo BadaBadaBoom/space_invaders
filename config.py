@@ -194,6 +194,14 @@ ROW_COLORS = [
 ]
 ROW_POINTS = [30, 20, 15, 10]
 
+GRADE_COLORS = {
+    "S": (255, 225, 120),
+    "A": (205, 230, 255),
+    "B": (230, 170, 120),
+    "C": (160, 195, 215),
+    "D": (145, 150, 170),
+}
+
 # Destructible bunkers, built from a grid of small cells so they can erode.
 SHIELDS = 4
 SHIELD_COLS, SHIELD_ROWS, SHIELD_CELL = 22, 16, 3
