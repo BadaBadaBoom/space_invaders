@@ -18,6 +18,14 @@
 - The enemies help page now includes the bouncing, fading roamer badge with
   its points range and a fallback icon when the avatar sheet is unavailable.
 
+### Distribution
+- Self-contained PyInstaller builds for Linux x86_64/ARM64, Windows x86_64,
+  macOS Apple Silicon and macOS Intel, published as GitHub Release downloads.
+- The avatar sheet is bundled with source and standalone builds, with the
+  home-directory sheet still taking priority.
+- Release archives include a platform-specific `READ-ME.txt`, `UNLICENSE` and
+  SHA-256 checksums.
+
 ## 2026-12-09
 
 ### Scoring and flow

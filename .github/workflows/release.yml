@@ -11,23 +11,59 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    name: build ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            platform: linux-x86_64
+          - os: ubuntu-22.04-arm
+            platform: linux-arm64
+          - os: windows-latest
+            platform: windows-x86_64
+          - os: macos-latest
+            platform: macos-apple-silicon
+          - os: macos-15-intel
+            platform: macos-intel
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
           cache: pip
-      - name: Install build tooling
+      - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install build
-      - name: Build wheel and sdist
-        run: python -m build
-      - name: Publish GitHub release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+          python -m pip install -r requirements.txt pyinstaller==6.22.3
+      - name: Build standalone archive
+        run: python tools/package_release.py --platform ${{ matrix.platform }}
+      - uses: actions/upload-artifact@v4
         with:
-          files: dist/*
-          generate_release_notes: true
+          name: SpaceInvaders-${{ matrix.platform }}
+          path: dist/release/*
+          if-no-files-found: error
+
+  publish:
+    name: publish GitHub release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Combine checksums
+        working-directory: release-assets
+        run: cat *.sha256 > SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Space Invaders ${{ github.ref_name }}
+          body_path: packaging/RELEASE_NOTES.md
+          files: release-assets/*
+          fail_on_unmatched_files: true

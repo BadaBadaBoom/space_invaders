@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 WIDTH, HEIGHT = 800, 600
@@ -220,9 +221,21 @@ CLASSIC_WHITE = (255, 255, 255)
 SHIELD_BLINK_INTERVAL = (2.2, 3.2)   # seconds between phase-outs
 SHIELD_BLINK_TIME = 0.8              # seconds the bunkers stay gone
 
-# Floating avatar hazards (one sprite sheet, six badges).
-AVATAR_SHEET = Path(os.environ.get(
-    "SPACE_INVADERS_AVATARS", Path.home() / "avatars" / "image_79efc5be.jpeg"))
+# Floating avatar hazards (one sprite sheet, six badges). Packaged builds
+# carry a copy in assets/, while a local sheet in ~/avatars/ still wins.
+def _avatar_sheet_path() -> Path:
+    override = os.environ.get("SPACE_INVADERS_AVATARS")
+    if override:
+        return Path(override)
+    home_sheet = Path.home() / "avatars" / "image_79efc5be.jpeg"
+    if home_sheet.is_file():
+        return home_sheet
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    bundled = base / "assets" / "avatars.jpg"
+    return bundled if bundled.is_file() else home_sheet
+
+
+AVATAR_SHEET = _avatar_sheet_path()
 DRIFTER_SIZE = 39            # a little larger than an alien (34 x 24)
 DRIFTER_SPEED_MIN, DRIFTER_SPEED_MAX = 70.0, 125.0
 DRIFTER_SPAWN_DELAY = 2.2

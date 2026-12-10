@@ -8,8 +8,38 @@ paperback cover for every wave**, and a **procedurally composed soundtrack that
 changes genre from wave to wave**.
 
 Graphics are drawn with primitives, sound effects are square-wave blips, and the
-music is synthesized from scratch at runtime. The only optional asset is the
-avatar sheet used for the hazards.
+music is synthesized from scratch at runtime. A six-badge avatar sheet ships
+with the game and can be overridden locally.
+
+## Play without installing Python
+
+**If you just want to play, do not download the source-code ZIP.** Open the
+[latest release](https://github.com/BadaBadaBoom/space_invaders/releases/latest)
+and download exactly one file:
+
+| Your computer | Download this file |
+| --- | --- |
+| **Windows 10 / 11** (Intel or AMD) | [SpaceInvaders-windows-x86_64.zip](https://github.com/BadaBadaBoom/space_invaders/releases/latest/download/SpaceInvaders-windows-x86_64.zip) |
+| **macOS Apple Silicon** (M1, M2, M3, M4) | [SpaceInvaders-macos-apple-silicon.zip](https://github.com/BadaBadaBoom/space_invaders/releases/latest/download/SpaceInvaders-macos-apple-silicon.zip) |
+| **macOS Intel** | [SpaceInvaders-macos-intel.zip](https://github.com/BadaBadaBoom/space_invaders/releases/latest/download/SpaceInvaders-macos-intel.zip) |
+| **Linux x86_64** | [SpaceInvaders-linux-x86_64.tar.gz](https://github.com/BadaBadaBoom/space_invaders/releases/latest/download/SpaceInvaders-linux-x86_64.tar.gz) |
+| **Linux ARM64** | [SpaceInvaders-linux-arm64.tar.gz](https://github.com/BadaBadaBoom/space_invaders/releases/latest/download/SpaceInvaders-linux-arm64.tar.gz) |
+
+Then:
+
+- **Windows:** unzip and double-click `SpaceInvaders.exe`. If SmartScreen
+  appears, choose **More info → Run anyway**.
+- **macOS:** unzip, then **right-click `SpaceInvaders.app` → Open → Open** the
+  first time. If macOS calls the app damaged, run
+  `xattr -dr com.apple.quarantine /path/to/SpaceInvaders.app`.
+- **Linux:** extract, then `chmod +x SpaceInvaders && ./SpaceInvaders` in a
+  terminal.
+
+The archives are self-contained (Python, pygame and numpy included) and also
+contain `READ-ME.txt` and the project's `UNLICENSE`. Download
+[SHA256SUMS.txt](https://github.com/BadaBadaBoom/space_invaders/releases/latest/download/SHA256SUMS.txt)
+to verify them. The binaries live on the GitHub Releases page rather than in
+the source tree, so cloning the repo does not pull hundreds of megabytes.
 
 ![The three capital ships](docs/screenshots/bosses.jpg)
 
@@ -895,6 +925,19 @@ prime-run .venv/bin/python tools/fps_check.py
 The package builds with `uv build` or `python -m build`. GitHub Actions runs
 `py_compile`, the 20 s selftest and the 90 s selftest on every push and pull
 request.
+
+To make a standalone archive for the current machine, install PyInstaller and
+run the packaging helper:
+
+```bash
+.venv/bin/python -m pip install pyinstaller
+.venv/bin/python tools/package_release.py
+```
+
+It writes `dist/release/SpaceInvaders-<platform>.tar.gz` or `.zip` with the
+executable, `READ-ME.txt`, `UNLICENSE` and a `.sha256` file. Pushing a `v*` tag
+runs the release workflow, builds Linux x86_64/ARM64, Windows x86_64 and both
+macOS architectures, then attaches the archives to the GitHub release.
 
 ## Tweaking
 
