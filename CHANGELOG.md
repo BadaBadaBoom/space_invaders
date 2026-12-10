@@ -24,8 +24,9 @@
   field guide, leaderboards, power-ups, roamers and a capital-ship fight.
   Gameplay scenes run the real collision loop, so kills, bunker erosion,
   life loss and boss damage are genuine.
-- Closing card mixes movie-trailer cast/crew credits with a worn 1960s pulp
-  paperback cover; the no-Python line is gone.
+- Closing card is a letterboxed cinematic title card: Earth-from-orbit
+  backdrop, orange two-line title, award laurels, badges and a dense billing
+  block; the no-Python line is gone.
 - Added `tools/make_trailer.py` to rerender the trailer deterministically on
   the focused monitor.
 

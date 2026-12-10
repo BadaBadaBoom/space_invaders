@@ -567,90 +567,236 @@ def _paint_pulp_cover() -> pygame.Surface:
     return cover
 
 
-def draw_end_card(frame: pygame.Surface, t: float) -> None:
-    """Pulp paperback cover meets movie-trailer billing block."""
+_END_CARD_BASE: pygame.Surface | None = None
+
+
+def _spaced_text(font: pygame.font.Font, text: str,
+                 colour: tuple[int, int, int],
+                 tracking: int = 6) -> pygame.Surface:
+    glyphs = [font.render(ch, True, colour) for ch in text]
+    width = sum(g.get_width() for g in glyphs) + tracking * max(0, len(glyphs) - 1)
+    surface = pygame.Surface((width, font.get_height()), pygame.SRCALPHA)
+    x = 0
+    for glyph in glyphs:
+        surface.blit(glyph, (x, 0))
+        x += glyph.get_width() + tracking
+    return surface
+
+
+def _earth_background() -> pygame.Surface:
+    rng = random.Random(417)
+    low = pygame.Surface((480, 270))
+    for y in range(270):
+        t = y / 269
+        colour = (int(7 + 8 * t), int(22 + 18 * t), int(31 + 10 * t))
+        pygame.draw.line(low, colour, (0, y), (480, y))
+    for _ in range(110):
+        x = rng.randrange(-80, 540)
+        y = rng.randrange(-40, 300)
+        w = rng.randrange(30, 180)
+        h = rng.randrange(16, 95)
+        colour = rng.choice((
+            (39, 58, 43), (55, 68, 44), (72, 72, 45),
+            (31, 50, 47), (86, 79, 49), (24, 42, 43)))
+        pygame.draw.ellipse(low, colour, (x, y, w, h))
+    clouds = pygame.Surface((480, 270), pygame.SRCALPHA)
+    for _ in range(180):
+        x = rng.randrange(-50, 520)
+        y = rng.randrange(-30, 280)
+        w = rng.randrange(20, 130)
+        h = rng.randrange(4, 24)
+        pygame.draw.ellipse(
+            clouds, (210, 220, 214, rng.randrange(12, 55)),
+            (x, y, w, h))
+    low.blit(clouds, (0, 0))
+    bg = pygame.Surface((OUT_W, OUT_H))
+    pygame.transform.smoothscale(low, (OUT_W, OUT_H), bg)
+
+    # Fine cloud wisps and coastal detail over the soft base texture.
+    detail = pygame.Surface((OUT_W, OUT_H), pygame.SRCALPHA)
+    for _ in range(420):
+        x = rng.randrange(-100, OUT_W + 100)
+        y = rng.randrange(-60, OUT_H + 60)
+        w = rng.randrange(30, 260)
+        h = rng.randrange(3, 18)
+        colour = rng.choice((
+            (225, 232, 228, rng.randrange(8, 26)),
+            (180, 205, 200, rng.randrange(6, 20)),
+            (22, 48, 50, rng.randrange(8, 22)),
+        ))
+        pygame.draw.ellipse(detail, colour, (x, y, w, h))
+    for _ in range(90):
+        x = rng.randrange(0, OUT_W)
+        y = rng.randrange(0, OUT_H)
+        length = rng.randrange(50, 240)
+        pygame.draw.line(
+            detail, (235, 240, 235, rng.randrange(8, 22)),
+            (x, y), (x + length, y + rng.randrange(-18, 19)), 1)
+    bg.blit(detail, (0, 0))
+
+    haze = pygame.Surface((OUT_W, OUT_H), pygame.SRCALPHA)
+    for y in range(190):
+        alpha = int(24 * (1 - y / 190))
+        pygame.draw.line(haze, (56, 112, 132, alpha),
+                         (0, y), (OUT_W, y))
+    for y in range(160):
+        alpha = int(18 * (y / 160))
+        pygame.draw.line(haze, (30, 70, 84, alpha),
+                         (0, OUT_H - 1 - y), (OUT_W, OUT_H - 1 - y))
+    bg.blit(haze, (0, 0))
+
+    grade = pygame.Surface((OUT_W, OUT_H), pygame.SRCALPHA)
     for y in range(OUT_H):
         t = y / max(1, OUT_H - 1)
-        colour = (int(5 + 10 * t), int(9 + 12 * t), int(20 + 12 * t))
-        pygame.draw.line(frame, colour, (0, y), (OUT_W, y))
-    star = random.Random(6)
-    for _ in range(160):
-        x = star.randrange(OUT_W)
-        y = star.randrange(OUT_H)
-        shade = star.randrange(45, 180)
-        frame.set_at((x, y), (shade, shade, min(255, shade + 25)))
-    glow = pygame.Surface((OUT_W, OUT_H), pygame.SRCALPHA)
-    for radius in range(520, 100, -24):
-        alpha = int(8 + (520 - radius) * 0.06)
-        pygame.draw.ellipse(glow, (170, 108, 66, alpha),
-                            (180 - radius, 120 - radius // 2,
-                             radius * 2, radius * 2))
-    frame.blit(glow, (0, 0))
+        alpha = int(48 + 90 * abs(t - 0.45))
+        pygame.draw.line(grade, (2, 8, 14, alpha), (0, y), (OUT_W, y))
+    bg.blit(grade, (0, 0))
 
-    cover = _paint_pulp_cover()
-    shadow = pygame.Surface(cover.get_size(), pygame.SRCALPHA)
-    shadow.fill((0, 0, 0, 150))
-    frame.blit(shadow, (82, 58))
-    frame.blit(cover, (64, 42))
+    flare = pygame.Surface((OUT_W, OUT_H), pygame.SRCALPHA)
+    colours = (
+        (255, 90, 90, 45), (255, 160, 90, 45),
+        (255, 235, 130, 42), (130, 245, 170, 36),
+        (100, 170, 255, 38),
+    )
+    for i, colour in enumerate(colours):
+        pygame.draw.line(flare, colour, (1300, 236 + i * 5),
+                         (1630, 254 + i * 5), 2)
+    for radius, alpha in ((80, 12), (52, 20), (30, 34), (12, 70)):
+        pygame.draw.circle(flare, (255, 255, 255, alpha),
+                           (1512, 262), radius)
+    for cx, cy, radius, alpha in ((1320, 340, 12, 18),
+                                  (1660, 200, 18, 12)):
+        pygame.draw.circle(flare, (255, 230, 200, alpha),
+                           (cx, cy), radius, 2)
+    bg.blit(flare, (0, 0))
 
-    tiny = pygame.font.SysFont("dejavusanscondensed,sans", 17)
-    head = pygame.font.SysFont(
-        "dejavusanscondensed,sans", 20, bold=True)
-    name = pygame.font.SysFont("dejavusanscondensed,sans", 24)
-    title_font = pygame.font.SysFont("dejavuserif,serif", 62, bold=True)
-    tag_font = pygame.font.SysFont("dejavuserif,serif", 22, bold=True)
-    cta = pygame.font.SysFont(
-        "dejavusanscondensed,sans", 29, bold=True)
-    url_font = pygame.font.SysFont("dejavusansmono,monospace", 21)
+    vignette = pygame.Surface((OUT_W, OUT_H), pygame.SRCALPHA)
+    for inset in range(110):
+        alpha = int(1.3 * (110 - inset))
+        pygame.draw.rect(vignette, (0, 0, 0, alpha),
+                         (inset, inset, OUT_W - inset * 2,
+                          OUT_H - inset * 2), 1)
+    bg.blit(vignette, (0, 0))
+    return bg
 
-    x = 850
-    top = tiny.render("A BADABADABOOM PICTURE", True, (150, 160, 190))
-    frame.blit(top, (x, 74))
-    title = title_font.render(GAME_TITLE, True, (244, 221, 166))
-    frame.blit(title, (x, 104))
-    tagline = tag_font.render(GAME_TAGLINE, True, (220, 112, 78))
-    frame.blit(tagline, (x, 190))
-    pygame.draw.line(frame, (214, 166, 98), (x, 246), (1860, 246), 2)
 
-    left_x, right_x = 1040, 1580
-    y = 286
-    for text, font, colour in (
-            ("STARRING", head, (230, 178, 94)),
-            ("THE LAST PILOT", name, (238, 242, 255)),
-            ("THE SQUID", name, (238, 242, 255)),
-            ("THE CRAB & THE OCTOPUS", name, (238, 242, 255)),
-            ("THE ROAMERS", name, (238, 242, 255)),
-            ("THE CAPITAL SHIPS", name, (238, 242, 255))):
-        label = font.render(text, True, colour)
-        frame.blit(label, (left_x - label.get_width() // 2, y))
-        y += 38
-    y = 286
-    for text, font, colour in (
-            ("DIRECTED BY", head, (230, 178, 94)),
-            ("PROCEDURAL CHAOS", name, (238, 242, 255)),
-            ("MUSIC BY", head, (230, 178, 94)),
-            ("THE SYNTH ENGINE", name, (238, 242, 255)),
-            ("COVER ART BY", head, (230, 178, 94)),
-            ("1960s PULP", name, (238, 242, 255)),
-            ("SPECIAL APPEARANCE", head, (230, 178, 94)),
-            ("THE MYSTERY SAUCER", name, (238, 242, 255))):
-        label = font.render(text, True, colour)
-        frame.blit(label, (right_x - label.get_width() // 2, y))
-        y += 38
-    cast = tiny.render(
-        "WITH TURRETS · SHIELDERS · COMMANDERS · BOMBERS · MINES",
-        True, (130, 140, 180))
-    frame.blit(cast, (x, 560))
+def _laurel(surface: pygame.Surface, cx: int, cy: int,
+            award: str, festival: str) -> None:
+    white = (236, 239, 244)
+    left = ((cx - 44, cy - 42), (cx - 55, cy - 18),
+            (cx - 53, cy + 12), (cx - 38, cy + 40))
+    right = tuple((2 * cx - x, y) for x, y in left)
+    pygame.draw.lines(surface, white, False, left, 2)
+    pygame.draw.lines(surface, white, False, right, 2)
+    for side in (-1, 1):
+        for step in range(8):
+            y = cy - 34 + step * 9
+            if side < 0:
+                x = cx - 49 + step * 2
+            else:
+                x = cx + 49 - step * 2
+            pygame.draw.ellipse(surface, white, (x - 3, y - 1, 6, 3), 1)
+    small = pygame.font.SysFont("dejavusanscondensed,sans", 10, bold=True)
+    tiny = pygame.font.SysFont("dejavusanscondensed,sans", 9)
+    a = small.render(award, True, white)
+    f = tiny.render(festival, True, white)
+    surface.blit(a, (cx - a.get_width() // 2, cy - 9))
+    surface.blit(f, (cx - f.get_width() // 2, cy + 6))
 
-    play = cta.render("PLAY FREE ON GITHUB", True, (244, 208, 116))
-    url = url_font.render("github.com/BadaBadaBoom/space_invaders",
-                          True, (142, 214, 238))
-    plate = tiny.render("WINDOWS  ·  macOS  ·  LINUX", True, (135, 145, 180))
-    sig = tiny.render("A 30-SECOND TRAILER", True, (88, 96, 132))
-    frame.blit(play, (x, 690))
-    frame.blit(url, (x, 738))
-    frame.blit(plate, (x, 786))
-    frame.blit(sig, (x, 826))
+
+def _draw_badge(surface: pygame.Surface, text: str, cx: int, y: int,
+                font: pygame.font.Font) -> None:
+    label = font.render(text, True, (15, 15, 17))
+    w = label.get_width() + 28
+    rect = pygame.Rect(cx - w // 2, y, w, 42)
+    pygame.draw.rect(surface, (245, 245, 245), rect, border_radius=8)
+    surface.blit(label, (rect.centerx - label.get_width() // 2,
+                         rect.centery - label.get_height() // 2))
+
+
+def _build_end_card() -> pygame.Surface:
+    card = _earth_background()
+    sans = pygame.font.SysFont("dejavusanscondensed,sans", 24, bold=True)
+    spaced_font = pygame.font.SysFont(
+        "dejavusanscondensed,sans", 24, bold=True)
+    face_font = pygame.font.SysFont("dejavusans", 210, bold=True)
+    masq_font = pygame.font.SysFont("dejavusans", 108, bold=True)
+    billing = pygame.font.SysFont(
+        "dejavusanscondensed,sans", 17, bold=True)
+    billing_small = pygame.font.SysFont(
+        "dejavusanscondensed,sans", 15)
+
+    # Software-style badges, but for this game.
+    left = "ARCADE"
+    year = "1978"
+    right = "PULP"
+    width = (sans.size(left)[0] + 28 + sans.size(year)[0] + 34
+             + sans.size(right)[0] + 28)
+    x = OUT_W // 2 - width // 2
+    _draw_badge(card, left, x + (sans.size(left)[0] + 28) // 2, 112, sans)
+    x += sans.size(left)[0] + 28
+    year_label = sans.render(year, True, (250, 250, 250))
+    card.blit(year_label, (x + 17, 119))
+    x += sans.size(year)[0] + 34
+    _draw_badge(card, right, x + (sans.size(right)[0] + 28) // 2,
+                112, sans)
+
+    intro = _spaced_text(
+        spaced_font, "A NEW ARCADE SAGA", (250, 250, 250), 7)
+    card.blit(intro, (OUT_W // 2 - intro.get_width() // 2, 202))
+
+    orange = (248, 61, 14)
+    face = face_font.render("FACE", True, orange)
+    shadow = face_font.render("FACE", True, (18, 9, 8))
+    fy = 252
+    card.blit(shadow, (OUT_W // 2 - face.get_width() // 2 + 6, fy + 6))
+    card.blit(face, (OUT_W // 2 - face.get_width() // 2, fy))
+    masq = masq_font.render("MASQUERADERS", True, orange)
+    mshadow = masq_font.render("MASQUERADERS", True, (18, 9, 8))
+    my = fy + face.get_height() - 22
+    card.blit(mshadow, (OUT_W // 2 - masq.get_width() // 2 + 4, my + 4))
+    card.blit(masq, (OUT_W // 2 - masq.get_width() // 2, my))
+
+    laurels = (
+        ("WINNER", "ARCADE FESTIVAL"),
+        ("OFFICIAL", "PULP ARCADE"),
+        ("BEST", "RETRO SHOOTER"),
+    )
+    for i, (award, festival) in enumerate(laurels):
+        y = 250 + i * 170
+        _laurel(card, 138, y, award, festival)
+        _laurel(card, OUT_W - 138, y, award, festival)
+
+    lines = (
+        ("BADABADABOOM PRESENTS   A   PROCEDURAL CHAOS   FILM", billing),
+        ("STARRING  THE LAST PILOT   THE SQUID   THE CRAB & THE OCTOPUS   THE ROAMERS   THE CAPITAL SHIPS", billing_small),
+        ("MUSIC BY THE SYNTH ENGINE   COVER ART BY 1960s PULP   DIRECTED BY PROCEDURAL CHAOS", billing_small),
+        ("PLAY FREE ON GITHUB   ·   github.com/BadaBadaBoom/space_invaders   ·   WINDOWS / macOS / LINUX", billing),
+    )
+    y = 822
+    for text, font in lines:
+        label = font.render(text, True, (238, 239, 243))
+        card.blit(label, (OUT_W // 2 - label.get_width() // 2, y))
+        y += 28
+
+    # Widescreen letterbox.
+    pygame.draw.rect(card, (0, 0, 0), (0, 0, OUT_W, 64))
+    pygame.draw.rect(card, (0, 0, 0), (0, OUT_H - 64, OUT_W, 64))
+    return card
+
+
+def draw_end_card(frame: pygame.Surface, t: float) -> None:
+    """Letterboxed movie-trailer title card in the reference layout."""
+    global _END_CARD_BASE
+    if _END_CARD_BASE is None:
+        _END_CARD_BASE = _build_end_card()
+    frame.blit(_END_CARD_BASE, (0, 0))
+    rng = random.Random(9000 + int(t * 30))
+    for _ in range(220):
+        x = rng.randrange(OUT_W)
+        y = rng.randrange(64, OUT_H - 64)
+        shade = rng.randrange(110, 240)
+        frame.set_at((x, y), (shade, shade, shade))
 
 
 _END_SPRITES: list[pygame.Surface] = []

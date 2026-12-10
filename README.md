@@ -17,8 +17,10 @@ with the game and can be overridden locally.
 
 The trailer uses the title **FACE MASQUERADERS**. The cut covers Standard and
 Classic play, the field guide, the mixed Daily leaderboard and both mode
-boards, power-ups, roamers, and a capital-ship fight. The MP4 is stored in the
-repository; GitHub may open/download it rather than autoplay it inline.
+boards, power-ups, roamers, and a capital-ship fight. The closing card is a
+letterboxed cinematic title sequence with an Earth backdrop, laurels and a
+billing block. The MP4 is stored in the repository; GitHub may open/download
+it rather than autoplay it inline.
 
 ## Play without installing Python
 
