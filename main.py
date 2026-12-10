@@ -236,6 +236,16 @@ def main() -> int:
             elif event.type == pygame.MOUSEWHEEL and game.state == "scores":
                 game.scroll_scores(-event.y * 3)
             elif event.type == pygame.KEYDOWN:
+                # Global keys are handled before any screen-specific block so
+                # the leaderboard cannot swallow help or fullscreen.
+                if event.key == pygame.K_F11 or (
+                        event.key == pygame.K_RETURN
+                        and event.mod & pygame.KMOD_ALT):
+                    toggle_fullscreen()
+                    continue
+                if event.key == pygame.K_h:
+                    game.toggle_help()
+                    continue
                 if game.state == "scores":
                     if event.key in (pygame.K_ESCAPE, pygame.K_l,
                                      pygame.K_RETURN):
@@ -258,8 +268,6 @@ def main() -> int:
                         game.scroll_scores(LEADERBOARD_SIZE)
                     elif event.key == pygame.K_DELETE:
                         game.clear_scores()
-                    elif event.key == pygame.K_h:
-                        game.toggle_help()
                     elif event.key == pygame.K_F2:
                         game.open_settings()
                     else:
@@ -267,8 +275,7 @@ def main() -> int:
                         game.clear_armed = False
                     continue
                 if game.state == "help":
-                    if event.key in (pygame.K_h, pygame.K_ESCAPE,
-                                     pygame.K_RETURN):
+                    if event.key in (pygame.K_ESCAPE, pygame.K_RETURN):
                         game.close_help()
                     elif event.key in (pygame.K_LEFT, pygame.K_a):
                         game.cycle_help_page(-1)
@@ -310,9 +317,6 @@ def main() -> int:
                         toggle_fullscreen()
                     else:
                         running = False
-                elif event.key == pygame.K_F11 or (
-                        event.key == pygame.K_RETURN and event.mod & pygame.KMOD_ALT):
-                    toggle_fullscreen()
                 elif event.key == pygame.K_F2:
                     game.open_settings()
                     mode_hint = ("SETTINGS",
@@ -339,8 +343,6 @@ def main() -> int:
                                 pygame.time.get_ticks() + 1400)
                 elif event.key == pygame.K_l:
                     game.show_scores()
-                elif event.key == pygame.K_h:
-                    game.toggle_help()
                 elif (game.state in ("title", "gameover")
                       and event.key in (pygame.K_1, pygame.K_KP1,
                                         pygame.K_2, pygame.K_KP2)):

@@ -1695,7 +1695,7 @@ class RenderMixin:
             hint = self.text(
                 self.font_tiny,
                 "LEFT/RIGHT BOARD   UP/DOWN SCROLL   L/ESC BACK   "
-                "H HELP   DELETE ERASE",
+                "H HELP   F11 FULLSCREEN   DELETE ERASE",
                 UI_DIM)
         else:
             hint = self.text(
