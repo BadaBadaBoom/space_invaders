@@ -1,5 +1,7 @@
 # Space Invaders
 
+[![selftest](https://github.com/BadaBadaBoom/space_invaders/actions/workflows/selftest.yml/badge.svg)](https://github.com/BadaBadaBoom/space_invaders/actions/workflows/selftest.yml)
+
 A Space Invaders clone in Python/pygame, with destructible bunkers, floating
 avatar hazards, fullscreen scaling, a **procedurally painted 1960s sci-fi
 paperback cover for every wave**, and a **procedurally composed soundtrack that
@@ -8,6 +10,12 @@ changes genre from wave to wave**.
 Graphics are drawn with primitives, sound effects are square-wave blips, and the
 music is synthesized from scratch at runtime. The only optional asset is the
 avatar sheet used for the hazards.
+
+![The three capital ships](docs/screenshots/bosses.jpg)
+
+More: [mutators and archetypes](docs/screenshots/mutators.jpg) ·
+[profile and achievements](docs/screenshots/profile.jpg) ·
+[accessibility settings](docs/screenshots/settings.jpg)
 
 ```
 main.py        bootstrap, CLI, input, and the event loop
@@ -920,6 +928,8 @@ uses `MUSIC_DUCK_FADE` and the three `MUSIC_DUCK_*` levels described above.
 ## Contact
 
 - **Bugs and feature requests:** open an issue on the repository.
+- **Roadmap:** [`docs/ROADMAP.md`](docs/ROADMAP.md)
+- **Changelog:** [`CHANGELOG.md`](CHANGELOG.md)
 - **Security reports:** use GitHub's private vulnerability reporting form
   described in [`SECURITY.md`](SECURITY.md). Please do not disclose exploit
   details in a public issue.

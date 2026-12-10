@@ -1,0 +1,48 @@
+# Changelog
+
+## 2026-12-09
+
+### Scoring and flow
+- Chains multiply kill points up to ×8.
+- Wave medals: gold/silver/bronze with score bonuses.
+- S–D run grades and a leaderboard grade column.
+- Wave intro cards, medal details, and game-over grade.
+
+### Enemies and waves
+- Enemy archetypes: turret, shielder, commander, bomber.
+- Pincer, Turret Nest and Bunker Siege wave scripts.
+- FRENZY, OVERCHARGE and CONVOY mutators from wave 9.
+- Bomber mines, commander aura and module-style weak points.
+
+### Capital ships
+- Three rotating bosses: Sentinel, Hive and Dreadnought.
+- Optional destructible modules with own HP bars, payouts and attack removal.
+- Hive spawn sacs feed kamikazes; Dreadnought rails and gated bullet wall.
+- Distinct boss bullet palettes.
+
+### Modes and boards
+- Standard / Daily / Classic modes.
+- Separate top-100 boards per mode; Daily keyed by local date.
+- Stable date-derived Daily seeds.
+- Classic disables bosses, scripts, mutators, archetypes, drifters, capsules,
+  dash and kill chains.
+- Old bare-list leaderboards migrate into Standard.
+
+### UI and accessibility
+- Six-page field guide on `H`.
+- Settings card on `F2`: shake, flashes, colorblind bullets, ship palette, CRT.
+- Persisted settings and profile files.
+- Separate score-screen board tabs with `←` / `→`.
+
+### Profile and cosmetics
+- Local profile with milestone totals.
+- Ten achievements.
+- Cosmetic ship palettes: Classic, Ice, Solar and Violet.
+- Palette changes ship, HUD lives, dash chevrons, death burst and warp trail.
+
+### Tooling and release hygiene
+- GitHub Actions headless selftest workflow (20 s and 90 s).
+- Checked-in invincible play-test/soak bot in `tools/playtest_bot.py`.
+- README screenshots, roadmap and CI badge.
+- Public-domain release under The Unlicense.
+- Private vulnerability reporting guidance and `SECURITY.md`.
