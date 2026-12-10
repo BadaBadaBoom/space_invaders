@@ -18,6 +18,13 @@
 - The enemies help page now includes the bouncing, fading roamer badge with
   its points range and a fallback icon when the avatar sheet is unavailable.
 
+### Trailer
+- Added a 30-second trailer at `docs/trailer/space_invaders_trailer.mp4`
+  covering Standard, Classic, the field guide, leaderboards, power-ups,
+  roamers and a capital-ship fight.
+- Added `tools/make_trailer.py` to rerender the trailer deterministically on
+  the focused monitor.
+
 ### Distribution
 - Self-contained PyInstaller builds for Linux x86_64/ARM64, Windows x86_64
   and macOS (Intel, runs on Apple Silicon through Rosetta), published as

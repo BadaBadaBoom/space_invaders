@@ -11,6 +11,15 @@ Graphics are drawn with primitives, sound effects are square-wave blips, and the
 music is synthesized from scratch at runtime. A six-badge avatar sheet ships
 with the game and can be overridden locally.
 
+## Watch the 30-second trailer
+
+[![Space Invaders 30-second trailer](docs/trailer/space_invaders_trailer.jpg)](docs/trailer/space_invaders_trailer.mp4)
+
+The cut covers Standard and Classic play, the field guide, the mixed Daily
+leaderboard and both mode boards, power-ups, roamers, and a capital-ship
+fight. The MP4 is stored in the repository; GitHub may open/download it rather
+than autoplay it inline.
+
 ## Play without installing Python
 
 **If you just want to play, do not download the source-code ZIP.** Open the
@@ -922,6 +931,16 @@ settings render paths:
 .venv/bin/python tools/fps_check.py --headless --uncapped
 prime-run .venv/bin/python tools/fps_check.py
 ```
+
+The trailer director renders a deterministic 30-second cut from the real
+game canvas, displays it fullscreen on the focused monitor, and muxes a track
+from the game's synth. It needs `ffmpeg` and a graphical session:
+
+```bash
+SDL_AUDIODRIVER=dummy .venv/bin/python tools/make_trailer.py
+```
+
+The output is `docs/trailer/space_invaders_trailer.mp4` plus its poster frame.
 
 The package builds with `uv build` or `python -m build`. GitHub Actions runs
 `py_compile`, the 20 s selftest and the 90 s selftest on every push and pull
