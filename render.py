@@ -1519,6 +1519,8 @@ class RenderMixin:
                                    "STANDARD")
             if getattr(self, "mode", "") == "daily" and self.daily_key:
                 mode += f"  {self.daily_key}"
+                mode += ("  READY" if getattr(self, "daily_available", True)
+                         else "  DONE")
             mode_line = self.text(
                 self.font_tiny,
                 f"MODE: {mode}    [1] STANDARD   [2] DAILY   "
@@ -1863,9 +1865,11 @@ class RenderMixin:
             f"RUNS {runs}    BEST {best}    WAVE {wave}    "
             f"BOSSES {bosses}    MODULES {modules}", UI_COLOR)
         surface.blit(stats, (60, 124))
+        streak = int(profile.get("daily_streak", 0))
         medals = self.text(
             self.font_tiny,
-            f"MEDALS  G {gold}   S {silver}   B {bronze}",
+            f"MEDALS  G {gold}   S {silver}   B {bronze}    "
+            f"DAILY STREAK {streak}",
             (255, 220, 120))
         surface.blit(medals, (60, 146))
 

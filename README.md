@@ -180,9 +180,12 @@ straight into one with `--mode`.
 | **Classic** | Formation grunts, UFO and dive-bombers only. No bosses, scripts, mutators, archetypes, drifters, capsules, dash or kill chains. | Classic |
 
 The Daily seed is derived from the local `YYYY-MM-DD` date with a stable hash,
-so the same date produces the same run on every machine. Daily boards are
-kept for the most recent 60 dates. All three boards are local top-100 tables;
-the leaderboard screen switches between them with `←` / `→`.
+so the same date produces the same run on every machine. Each local date
+offers **one scored attempt**; later Daily runs that day are practice and are
+not posted. Consecutive scored days build a Daily streak, shown on the title
+card and the Profile guide page. Daily boards are kept for the most recent 60
+dates. All three boards are local top-100 tables; the leaderboard screen
+switches between them with `←` / `→`.
 
 ## Settings and accessibility
 
@@ -218,8 +221,9 @@ A local profile records totals across runs:
 ```
 
 It tracks best score/wave, bosses and modules destroyed, medal totals, S ranks,
-and Daily/Classic run counts. The **PROFILE** page of the field guide shows the
-current totals and which of ten milestones are complete:
+Daily/Classic run counts, today's Daily claimed date and the consecutive-day
+Daily streak. The **PROFILE** page of the field guide shows the current totals
+and which of ten milestones are complete:
 
 - First run
 - Reach wave 10 / 20
@@ -836,7 +840,8 @@ wave medals follow lives/bunker rules, run grades and leaderboard grades
 persist, that each wave paints a different backdrop and rotates through every
 music genre without repeats, that the leaderboard keeps 100 sorted entries per
 mode, migrates old lists, isolates Standard/Daily/Classic, reloads correctly
-and records each run once, that daily seeds are stable, that Classic disables
+and records each run once, that daily seeds are stable, that Daily practice
+runs do not post, that consecutive Daily days build/reset streaks, that Classic disables
 bosses, scripts, mutators, drifters, capsules, dash and chains, that the help
 guide paints all six pages, that settings round-trip, clamp bad values and
 scale screen shake, that profile totals unlock achievements and cosmetic

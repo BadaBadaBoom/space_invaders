@@ -16,6 +16,7 @@ Status after the December 2026 feature pass.
 - Headless CI and checked-in play-test/soak bot
 - Installable package and `space-invaders` console entry point
 - FPS benchmark tool; normal render path measured at 166-209 fps uncapped on eDP-1
+- One scored Daily attempt per date, practice runs and consecutive-day streaks
 
 ## Next
 
@@ -25,11 +26,10 @@ Status after the December 2026 feature pass.
 - Larger HUD/text option.
 - Reduced-motion mode beyond shake/flash toggles.
 
-### 2. Daily challenge rules
-- One scored local attempt per date.
-- Daily streak tracking.
-- Shareable result line.
-- Clear “already played today” state.
+### 2. Daily sharing
+- Shareable result line (copy/export).
+- Daily calendar/history view.
+- Today's seed and attempt status on the game-over card.
 
 ### 3. More content
 - Additional archetypes (weaver, splitter, cloaker, mortar).

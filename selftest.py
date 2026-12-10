@@ -882,6 +882,59 @@ def check_profile() -> None:
         assert new_palettes == [] and new_achievements == []
         assert loaded["runs"] == 2
 
+        # Daily runs claim a date and build a consecutive-day streak.
+        class DailyRun:
+            score = 1000
+            wave = 3
+            mode = "daily"
+            daily_available = True
+            daily_key = "2026-12-09"
+            bosses_killed = 0
+            modules_destroyed = 0
+            gold_medals = 0
+            silver_medals = 0
+            bronze_medals = 0
+
+            @staticmethod
+            def run_grade() -> str:
+                return "B"
+
+        record_run(loaded, DailyRun(), day_key="2026-12-09")
+        assert loaded["daily_runs"] == 1
+        assert loaded["daily_claimed"] == "2026-12-09"
+        assert loaded["daily_streak"] == 1
+        DailyRun.daily_key = "2026-12-10"
+        record_run(loaded, DailyRun(), day_key="2026-12-10")
+        assert loaded["daily_streak"] == 2
+        DailyRun.daily_key = "2026-12-12"
+        record_run(loaded, DailyRun(), day_key="2026-12-12")
+        assert loaded["daily_streak"] == 1
+
+        # A practice run after the day's score is not recorded at all.
+        before_runs = loaded["runs"]
+        DailyRun.daily_available = False
+        DailyRun.daily_key = "2026-12-13"
+        new_palettes, new_achievements = record_run(
+            loaded, DailyRun(), day_key="2026-12-13")
+        assert new_palettes == [] and new_achievements == []
+        assert loaded["runs"] == before_runs
+        assert loaded["daily_claimed"] == "2026-12-12"
+        save_profile(loaded, path)
+        assert load_profile(path)["daily_streak"] == 1
+
+        board = Leaderboard(Path(tmp) / "daily_board.json")
+        daily_game = Game(mode="daily", leaderboard=board)
+        daily_game.score = 999
+        daily_game.wave = 3
+        daily_game.daily_available = False
+        daily_game.pending_record = True
+        daily_game.record_score()
+        assert daily_game.last_rank is None and board.entries == []
+        daily_game.daily_available = True
+        daily_game.pending_record = True
+        daily_game.record_score()
+        assert daily_game.last_rank == 1 and len(board.entries) == 1
+
         game = Game(settings={"palette": "ice",
                               "unlocked_palettes": ["classic", "ice"]})
         assert game.ship_colour() == SHIP_PALETTES["ice"]

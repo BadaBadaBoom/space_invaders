@@ -24,6 +24,8 @@
 - Standard / Daily / Classic modes.
 - Separate top-100 boards per mode; Daily keyed by local date.
 - Stable date-derived Daily seeds.
+- One scored Daily attempt per local date; later runs are practice.
+- Consecutive-day Daily streak tracking.
 - Classic disables bosses, scripts, mutators, archetypes, drifters, capsules,
   dash and kill chains.
 - Old bare-list leaderboards migrate into Standard.

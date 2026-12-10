@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import date
 from pathlib import Path
 
 from config import SHIP_PALETTES
+from modes import today_key
 
 PROFILE_FILE = Path(os.environ.get(
     "SPACE_INVADERS_PROFILE",
@@ -25,6 +27,9 @@ DEFAULT_PROFILE = {
     "bronze_medals": 0,
     "s_ranks": 0,
     "daily_runs": 0,
+    "daily_claimed": "",
+    "daily_last": "",
+    "daily_streak": 0,
     "classic_runs": 0,
     "unlocked_palettes": ["classic"],
     "achievements": [],
@@ -80,8 +85,12 @@ def load_profile(path: Path | None = None) -> dict:
     out = dict(DEFAULT_PROFILE)
     for key in ("runs", "best_score", "best_wave", "bosses_killed",
                 "modules_destroyed", "gold_medals", "silver_medals",
-                "bronze_medals", "s_ranks", "daily_runs", "classic_runs"):
+                "bronze_medals", "s_ranks", "daily_runs", "daily_streak",
+                "classic_runs"):
         out[key] = _int(raw.get(key), out[key])
+    for key in ("daily_claimed", "daily_last"):
+        value = raw.get(key)
+        out[key] = value if isinstance(value, str) else ""
     palettes = raw.get("unlocked_palettes")
     unlocked = ["classic"]
     if isinstance(palettes, list):
@@ -111,8 +120,12 @@ def save_profile(profile: dict, path: Path | None = None) -> None:
         pass
 
 
-def record_run(profile: dict, game) -> tuple[list[str], list[str]]:
-    """Fold a finished run into the profile; return new palettes/achievements."""
+def record_run(profile: dict, game,
+               day_key: str | None = None) -> tuple[list[str], list[str]]:
+    """Fold a scored run into the profile; return new palettes/achievements."""
+    if (getattr(game, "mode", "standard") == "daily"
+            and not getattr(game, "daily_available", True)):
+        return [], []
     profile["runs"] = _int(profile.get("runs")) + 1
     profile["best_score"] = max(_int(profile.get("best_score")), game.score)
     profile["best_wave"] = max(_int(profile.get("best_wave")), game.wave)
@@ -127,9 +140,27 @@ def record_run(profile: dict, game) -> tuple[list[str], list[str]]:
                                 + int(getattr(game, "silver_medals", 0)))
     profile["bronze_medals"] = (_int(profile.get("bronze_medals"))
                                 + int(getattr(game, "bronze_medals", 0)))
-    if getattr(game, "mode", "standard") == "daily":
+    mode = getattr(game, "mode", "standard")
+    if mode == "daily":
+        daily_key = (day_key or getattr(game, "daily_key", None)
+                     or today_key())
         profile["daily_runs"] = _int(profile.get("daily_runs")) + 1
-    elif getattr(game, "mode", "standard") == "classic":
+        if profile.get("daily_claimed") != daily_key:
+            last = str(profile.get("daily_last", ""))
+            streak = _int(profile.get("daily_streak"))
+            consecutive = False
+            try:
+                if last:
+                    consecutive = (
+                        date.fromisoformat(daily_key)
+                        - date.fromisoformat(last)
+                    ).days == 1
+            except ValueError:
+                consecutive = False
+            profile["daily_streak"] = streak + 1 if consecutive else 1
+            profile["daily_claimed"] = daily_key
+            profile["daily_last"] = daily_key
+    elif mode == "classic":
         profile["classic_runs"] = _int(profile.get("classic_runs")) + 1
     if game.run_grade() == "S":
         profile["s_ranks"] = _int(profile.get("s_ranks")) + 1

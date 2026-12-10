@@ -329,6 +329,7 @@ class Game(RenderMixin):
         self.daily_key = (daily_key or today_key()
                           if self.mode == "daily" else None)
         self.daily_seed: int | None = None
+        self.daily_available = True
         self.settings = dict(DEFAULT_SETTINGS)
         if settings:
             self.settings.update(settings)
@@ -2148,6 +2149,9 @@ class Game(RenderMixin):
         if not self.pending_record:
             return
         self.pending_record = False
+        if self.mode == "daily" and not self.daily_available:
+            self.last_rank = None
+            return
         self.last_rank = self.leaderboard.add(self.score_entry())
 
     def evaluate_wave(self) -> tuple[str, int, str]:

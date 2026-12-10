@@ -63,7 +63,7 @@ from config import (
 from crt import CrtOverlay
 from deps import metal
 from game import Game
-from modes import MODE_LABELS, MODES
+from modes import MODE_LABELS, MODES, today_key
 from news import NewsFeed
 from profile import load_profile, record_run, save_profile
 from selftest import selftest
@@ -146,6 +146,10 @@ def main() -> int:
     settings["unlocked_palettes"] = list(profile["unlocked_palettes"])
     if settings["palette"] not in settings["unlocked_palettes"]:
         settings["palette"] = "classic"
+
+    def daily_ready() -> bool:
+        return profile.get("daily_claimed") != today_key()
+
     pygame.mixer.pre_init(44100, -16, 2, 512)
     pygame.init()
     pygame.display.set_caption("Space Invaders")
@@ -153,6 +157,7 @@ def main() -> int:
     clock = pygame.time.Clock()
 
     game = Game(mode=args.mode, settings=settings, profile=profile)
+    game.daily_available = daily_ready()
     crt = CrtOverlay((WIDTH, HEIGHT), preset=settings["crt_preset"],
                      intensity=settings["crt_intensity"])
     # The top HUD strip is capped at medium even when high is selected, so
@@ -349,6 +354,7 @@ def main() -> int:
                     else:
                         mode = "classic"
                     game.set_mode(mode)
+                    game.daily_available = daily_ready()
                     mode_hint = (f"MODE {MODE_LABELS[mode]}",
                                  pygame.time.get_ticks() + 1400)
                 elif event.key == pygame.K_i:
@@ -356,6 +362,7 @@ def main() -> int:
                     mode_hint = ("INVINCIBLE ON" if on else "INVINCIBLE OFF",
                                  pygame.time.get_ticks() + 1400)
                 elif event.key == pygame.K_RETURN and game.state in ("title", "gameover"):
+                    game.daily_available = daily_ready()
                     game.start()
                     story_assigned = False
                     profile_recorded = False
@@ -449,26 +456,33 @@ def main() -> int:
 
         if game.state == "gameover" and not profile_recorded:
             profile_recorded = True
-            new_palettes, new_achievements = record_run(profile, game)
-            save_profile(profile)
-            game.profile = profile
-            settings["unlocked_palettes"] = list(profile["unlocked_palettes"])
-            game.settings["unlocked_palettes"] = list(
-                profile["unlocked_palettes"])
-            if settings["palette"] not in settings["unlocked_palettes"]:
-                settings["palette"] = "classic"
-                game.settings["palette"] = "classic"
-            notices = []
-            if new_palettes:
-                notices.append("PALETTE " + "+".join(
-                    SHIP_PALETTE_LABELS.get(p, p.upper())
-                    for p in new_palettes))
-            if new_achievements:
-                notices.append(f"{len(new_achievements)} ACHIEVEMENT"
-                               f"{'S' if len(new_achievements) != 1 else ''}")
-            if notices:
-                mode_hint = ("PROFILE: " + " / ".join(notices),
+            if game.mode == "daily" and not game.daily_available:
+                mode_hint = ("DAILY PRACTICE · SCORE NOT RECORDED",
                              pygame.time.get_ticks() + 5000)
+            else:
+                new_palettes, new_achievements = record_run(
+                    profile, game, day_key=game.daily_key)
+                save_profile(profile)
+                game.profile = profile
+                settings["unlocked_palettes"] = list(
+                    profile["unlocked_palettes"])
+                game.settings["unlocked_palettes"] = list(
+                    profile["unlocked_palettes"])
+                if settings["palette"] not in settings["unlocked_palettes"]:
+                    settings["palette"] = "classic"
+                    game.settings["palette"] = "classic"
+                game.daily_available = daily_ready()
+                notices = []
+                if new_palettes:
+                    notices.append("PALETTE " + "+".join(
+                        SHIP_PALETTE_LABELS.get(p, p.upper())
+                        for p in new_palettes))
+                if new_achievements:
+                    notices.append(f"{len(new_achievements)} ACHIEVEMENT"
+                                   f"{'S' if len(new_achievements) != 1 else ''}")
+                if notices:
+                    mode_hint = ("PROFILE: " + " / ".join(notices),
+                                 pygame.time.get_ticks() + 5000)
 
         # Duck the soundtrack outside active play and bring it back on resume.
         game.music_enabled = music_player.enabled
@@ -507,6 +521,8 @@ def main() -> int:
         if pygame.mouse.get_visible() != want_cursor:
             pygame.mouse.set_visible(want_cursor)
 
+        if game.mode == "daily":
+            game.daily_available = daily_ready()
         game.draw(game.canvas)
         now = pygame.time.get_ticks()
         hint = None
