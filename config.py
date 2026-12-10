@@ -252,7 +252,11 @@ POWERUP_COLORS = {
     "triple": (120, 220, 255),
     "repair": (150, 255, 195),
 }
-POWERUP_LABELS = {"rapid": "R", "triple": "T", "repair": "B"}
+POWERUP_LABELS = {
+    "rapid": "FASTER FIRE",
+    "triple": "THREE-WAY SHOT",
+    "repair": "REBUILDS BUNKERS",
+}
 
 # Dive-bombers: every so often one formation alien peels off to kamikaze.
 DIVE_FIRST_DELAY = (4.0, 7.5)

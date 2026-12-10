@@ -478,11 +478,11 @@ it with the ship **or shoot it** — either way the boost is applied, so nothing
 is lost when a badge is falling somewhere you cannot reach. Left alone it
 falls past the floor and vanishes.
 
-| Capsule | Effect |
+| Capsule icon | Effect |
 | --- | --- |
-| `R` (gold) | **Rapid fire** — fire cooldown ×0.4 for 8 seconds |
-| `T` (blue) | **Triple shot** — three parallel bullets per press for 10 seconds |
-| `B` (green) | **Repair** — every bunker rebuilt to its original shape |
+| Gold **lightning bolt** | **Rapid fire** — fire cooldown ×0.4 for 8 seconds |
+| Blue **three bullets** | **Triple shot** — three parallel bullets per press for 10 seconds |
+| Green **repair cross** | **Repair** — every bunker rebuilt to its original shape |
 
 Both timed boosts can run at once, and picking one up again resets its timer.
 The HUD shows each one as a draining bar under the lives, blinking when it is

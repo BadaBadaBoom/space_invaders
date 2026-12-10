@@ -67,7 +67,6 @@ from config import (
     POPUP_RISE,
     POWERUP_COLORS,
     POWERUP_KINDS,
-    POWERUP_LABELS,
     POWERUP_RAPID_TIME,
     POWERUP_SIZE,
     POWERUP_TRIPLE_TIME,
@@ -1077,9 +1076,51 @@ class RenderMixin:
                           else ALIEN_BULLET_COLOR)
             pygame.draw.rect(surface, colour, r, border_radius=3)
 
+    def draw_powerup_symbol(self, surface: pygame.Surface, kind: str,
+                            rect: pygame.Rect) -> None:
+        """Draw a dark vector symbol for a capsule type."""
+        dark = (18, 20, 34)
+        x, y, w, h = rect
+        if kind == "rapid":
+            points = (
+                (x + w * 0.58, y + h * 0.04),
+                (x + w * 0.20, y + h * 0.55),
+                (x + w * 0.45, y + h * 0.55),
+                (x + w * 0.34, y + h * 0.96),
+                (x + w * 0.80, y + h * 0.40),
+                (x + w * 0.53, y + h * 0.40),
+            )
+            pygame.draw.polygon(surface, dark, points)
+        elif kind == "triple":
+            bullet_w = max(2, w // 7)
+            bullet_h = max(5, int(h * 0.58))
+            top = y + (h - bullet_h) // 2
+            step = max(bullet_w + 1, w // 3)
+            for i in (-1, 0, 1):
+                bx = x + w // 2 + i * step - bullet_w // 2
+                pygame.draw.rect(surface, dark,
+                                 (bx, top, bullet_w, bullet_h),
+                                 border_radius=1)
+                pygame.draw.polygon(surface, dark, (
+                    (bx - 1, top + 1),
+                    (bx + bullet_w // 2, top - 3),
+                    (bx + bullet_w + 1, top + 1),
+                ))
+        else:
+            arm = max(2, w // 5)
+            length = max(6, int(w * 0.62))
+            cx, cy = x + w // 2, y + h // 2
+            half = length // 2
+            pygame.draw.rect(surface, dark,
+                             (cx - arm // 2, cy - half, arm, length),
+                             border_radius=1)
+            pygame.draw.rect(surface, dark,
+                             (cx - half, cy - arm // 2, length, arm),
+                             border_radius=1)
+
     def _powerup_sprite(self, kind: str,
                         colour: tuple[int, int, int]) -> pygame.Surface:
-        """A capsule's body and label, painted once per kind."""
+        """A capsule's body and vector symbol, painted once per kind."""
         key = kind
         cache = self._powerup_sprites
         sprite = cache.get(key)
@@ -1090,10 +1131,7 @@ class RenderMixin:
             pygame.draw.rect(sprite, colour, rect, border_radius=5)
             pygame.draw.rect(sprite, (18, 20, 34), rect, width=2,
                              border_radius=5)
-            label = self.text(self.font_tiny, POWERUP_LABELS[kind],
-                              (18, 20, 34))
-            sprite.blit(label, (rect.centerx - label.get_width() // 2,
-                                rect.centery - label.get_height() // 2))
+            self.draw_powerup_symbol(sprite, kind, rect.inflate(-6, -6))
             cache[key] = sprite
         return sprite
 
@@ -1629,10 +1667,7 @@ class RenderMixin:
             pygame.draw.rect(icon, colour, body, border_radius=12)
             pygame.draw.rect(icon, (18, 20, 34), body, width=4,
                              border_radius=12)
-            label = self.text(self.font_mid, POWERUP_LABELS[kind],
-                              (18, 20, 34))
-            icon.blit(label, (body.centerx - label.get_width() // 2,
-                              body.centery - label.get_height() // 2))
+            self.draw_powerup_symbol(icon, kind, body.inflate(-18, -18))
             icons[kind] = icon
         return icon
 

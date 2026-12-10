@@ -37,6 +37,8 @@
 - Mode labels on the title, live HUD and game-over card; clearer mode key hint.
 - Six-page field guide on `H`, with cached illustrations for enemies, waves,
   bosses and scoring concepts.
+- Power-up capsules and the help card now use vector symbols (bolt, three
+  bullets, repair cross) instead of R/T/B letters.
 - Settings card on `F2`: shake, flashes, colorblind bullets, ship palette, CRT.
 - Persisted settings and profile files.
 - Separate score-screen board tabs with `←` / `→`.
