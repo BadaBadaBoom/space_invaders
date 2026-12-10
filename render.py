@@ -13,11 +13,16 @@ from config import (
     ALIEN_W,
     BG_BOTTOM,
     BG_TOP,
+    BOSS_BULLET_COLOR,
     BOSS_COLOR,
     BOSS_DARK,
     BOSS_EVERY,
     BOSS_H,
+    BOSS_LABELS,
     BOSS_LIGHT,
+    BOSS_MODULE_COLORS,
+    BOSS_MODULE_LABELS,
+    BOSS_MODULE_PLURALS,
     BOSS_W,
     BOMBER_COLOR,
     BOMBER_WARN_TIME,
@@ -28,10 +33,20 @@ from config import (
     COVER_FADE_TIME,
     DASH_COOLDOWN,
     DASH_TIME,
+    DREAD_BULLET_COLOR,
+    DREAD_COLOR,
+    DREAD_CORE,
+    DREAD_DARK,
+    DREAD_LIGHT,
     FIELD_TOP,
     FLOOR_Y,
     GAMEOVER_FADE,
     HEIGHT,
+    HIVE_BULLET_COLOR,
+    HIVE_COLOR,
+    HIVE_DARK,
+    HIVE_LIGHT,
+    HIVE_SAC_COLOR,
     HURT_FLASH_TIME,
     LEADERBOARD_ROWS,
     LEFT_WALL,
@@ -712,37 +727,54 @@ class RenderMixin:
                                (cx, y + 1), 2 + int(2 * pulse), 1)
 
     def draw_boss(self, surface: pygame.Surface) -> None:
-        """The wide wave boss, with a segmented health bar above it."""
+        """Draw the active capital ship, its modules and its health bar."""
         boss = self.boss
         if boss is None:
             return
         x, y = int(boss.x), int(boss.y)
         w, h = BOSS_W, BOSS_H
+        kind = boss.kind
         flash = self.boss_flash > 0
         enraged = getattr(self, "boss_raged", False)
         if flash:
             hull = dark = rim = light = (255, 255, 255)
+            glow_colour = (255, 255, 255)
         elif enraged:
-            # Overdrive repaints the hull in warning reds.
             hull = (255, 96, 118)
             dark = (76, 20, 38)
             rim = (255, 176, 128)
             light = (255, 238, 176)
+            glow_colour = (255, 84, 112)
+        elif kind == "hive":
+            hull, dark, rim, light = HIVE_COLOR, HIVE_DARK, (176, 118, 70), HIVE_LIGHT
+            glow_colour = HIVE_SAC_COLOR
+        elif kind == "dreadnought":
+            hull, dark, rim, light = DREAD_COLOR, DREAD_DARK, (154, 184, 230), DREAD_LIGHT
+            glow_colour = DREAD_CORE
         else:
-            hull = BOSS_COLOR
-            dark = BOSS_DARK
-            rim = (170, 110, 150)
-            light = BOSS_LIGHT
+            hull, dark, rim, light = BOSS_COLOR, BOSS_DARK, (170, 110, 150), BOSS_LIGHT
+            glow_colour = BOSS_COLOR
 
         pulse = 0.5 + 0.5 * math.sin(
             pygame.time.get_ticks() / (150.0 if enraged else 330.0))
-        glow_colour = (255, 84, 112) if enraged else BOSS_COLOR
         glow = pygame.Surface((w + 40, h + 40), pygame.SRCALPHA)
         pygame.draw.ellipse(
             glow, (*glow_colour, int((26 if not enraged else 18) + 18 * pulse)),
             glow.get_rect())
         surface.blit(glow, (x - 20, y - 20))
 
+        if kind == "hive":
+            self._draw_hive_hull(surface, x, y, w, h, hull, dark, rim, light)
+        elif kind == "dreadnought":
+            self._draw_dreadnought_hull(
+                surface, x, y, w, h, hull, dark, rim, light)
+        else:
+            self._draw_sentinel_hull(surface, x, y, w, h, hull, dark, rim, light)
+        self.draw_boss_modules(surface, boss, dark, light)
+        self.draw_boss_bar(surface, boss, x, y, w, enraged)
+
+    def _draw_sentinel_hull(self, surface: pygame.Surface, x: int, y: int,
+                            w: int, h: int, hull, dark, rim, light) -> None:
         # Engine pods either side of the hull.
         pod_y = y + int(h * 0.42)
         pygame.draw.ellipse(surface, dark, (x - 8, pod_y, 32, 24))
@@ -782,9 +814,108 @@ class RenderMixin:
             lx = x + int(w * 0.16) + i * int(w * 0.22)
             pygame.draw.circle(surface, light, (lx, y + int(h * 0.44)), 2)
 
-        # Segmented health bar, kept above the hull.  It stays hidden while
-        # the ship is still sliding into the arena, and a pale ghost segment
-        # drains a beat behind the real bar.
+    def _draw_hive_hull(self, surface: pygame.Surface, x: int, y: int,
+                        w: int, h: int, hull, dark, rim, light) -> None:
+        # Hanging tendrils make the carrier read as organic, not angular.
+        for ox, spread in ((0.16, -1), (0.32, -1), (0.68, 1), (0.84, 1)):
+            base_x = x + int(w * ox)
+            end_x = base_x + spread * 12
+            end_y = y + h + 10
+            pygame.draw.line(surface, dark, (base_x, y + int(h * 0.72)),
+                             (end_x, end_y), 3)
+            pygame.draw.circle(surface, rim, (end_x, end_y), 2)
+
+        body = pygame.Rect(x + 4, y + 6, w - 8, h - 8)
+        pygame.draw.ellipse(surface, hull, body)
+        pygame.draw.ellipse(surface, rim, body, 2)
+        for i in range(1, 5):
+            yy = y + int(h * (0.22 + 0.12 * i))
+            pygame.draw.arc(surface, dark,
+                            (x + 14, yy - 8, w - 28, 18),
+                            math.radians(200), math.radians(340), 2)
+        pygame.draw.ellipse(surface, dark,
+                            (x + w // 2 - 18, y + int(h * 0.44), 36, 20))
+        pygame.draw.circle(surface, light,
+                           (x + w // 2, y + int(h * 0.54)), 5)
+        for lx in (x + int(w * 0.18), x + int(w * 0.82)):
+            pygame.draw.circle(surface, HIVE_SAC_COLOR,
+                               (lx, y + int(h * 0.62)), 2)
+
+    def _draw_dreadnought_hull(self, surface: pygame.Surface, x: int, y: int,
+                               w: int, h: int, hull, dark, rim, light) -> None:
+        points = [
+            (x + 2, y + int(h * 0.55)),
+            (x + 18, y + int(h * 0.22)),
+            (x + w - 18, y + int(h * 0.22)),
+            (x + w - 2, y + int(h * 0.55)),
+            (x + w - 18, y + int(h * 0.90)),
+            (x + 18, y + int(h * 0.90)),
+        ]
+        pygame.draw.polygon(surface, hull, points)
+        pygame.draw.polygon(surface, rim, points, 2)
+        spine = pygame.Rect(x + int(w * 0.30), y + 6,
+                            int(w * 0.40), h - 14)
+        pygame.draw.rect(surface, dark, spine, border_radius=6)
+        pygame.draw.rect(surface, rim, spine, 1, border_radius=6)
+        for i in range(3):
+            yy = y + 12 + i * 9
+            pygame.draw.line(surface, rim, (x + int(w * 0.18), yy),
+                             (x + int(w * 0.38), yy), 1)
+            pygame.draw.line(surface, rim, (x + int(w * 0.62), yy),
+                             (x + int(w * 0.82), yy), 1)
+        pygame.draw.circle(surface, DREAD_CORE,
+                           (x + w // 2, y + int(h * 0.55)), 9)
+        pygame.draw.circle(surface, light,
+                           (x + w // 2, y + int(h * 0.55)), 4)
+        for i in range(4):
+            vx = x + int(w * 0.36) + i * 8
+            pygame.draw.rect(surface, light,
+                             (vx, y + int(h * 0.72), 4, 6),
+                             border_radius=1)
+
+    def draw_boss_modules(self, surface: pygame.Surface, boss,
+                          dark, light) -> None:
+        """Optional weak points, their damage flash and their mini HP bar."""
+        for module in boss.modules:
+            rect = module.rect_at(boss)
+            colour = BOSS_MODULE_COLORS[module.kind]
+            if self.boss_flash > 0 or module.flash > 0:
+                colour = (255, 255, 255)
+            if not module.alive:
+                pygame.draw.rect(surface, (42, 34, 50), rect,
+                                 border_radius=4)
+                pygame.draw.line(surface, (92, 70, 96),
+                                 rect.topleft, rect.bottomright, 1)
+                continue
+            if module.kind == "gun":
+                pygame.draw.rect(surface, dark, rect, border_radius=5)
+                pygame.draw.rect(surface, colour, rect, 2, border_radius=5)
+                pygame.draw.circle(surface, colour, rect.center, 4)
+                pygame.draw.rect(surface, light,
+                                 (rect.centerx - 1, rect.bottom - 2, 2, 5))
+            elif module.kind == "sac":
+                pygame.draw.ellipse(surface, dark, rect)
+                pygame.draw.ellipse(surface, colour, rect, 2)
+                pygame.draw.circle(surface, colour, rect.center,
+                                   max(3, rect.w // 4))
+                pygame.draw.circle(surface, light, rect.center, 2)
+            else:
+                pygame.draw.rect(surface, dark, rect, border_radius=3)
+                pygame.draw.rect(surface, colour, rect, 1, border_radius=3)
+                pygame.draw.rect(surface, colour,
+                                 (rect.centerx - 2, rect.y + 4, 4, rect.h - 4))
+                pygame.draw.rect(surface, light,
+                                 (rect.centerx - 2, rect.bottom - 4, 4, 4))
+            bar = pygame.Rect(rect.x, rect.bottom + 2, rect.w, 2)
+            pygame.draw.rect(surface, (26, 18, 36), bar)
+            fill_w = max(0, int(bar.w * module.hp / module.max_hp))
+            if fill_w:
+                pygame.draw.rect(surface, colour,
+                                 (bar.x, bar.y, fill_w, bar.h))
+
+    def draw_boss_bar(self, surface: pygame.Surface, boss, x: int, y: int,
+                      w: int, enraged: bool) -> None:
+        """Segmented hull bar plus the kind, tier and surviving module count."""
         if getattr(self, "boss_entry", 0.0) > 0:
             return
         bar = pygame.Rect(x, y - 14, w, 7)
@@ -799,10 +930,8 @@ class RenderMixin:
             pygame.draw.rect(surface, (132, 66, 84), ghost_fill,
                              border_radius=2)
         if fraction > 0:
-            if enraged or fraction < 0.35:
-                colour = (255, 110, 130)
-            else:
-                colour = (255, 205, 90)
+            colour = ((255, 110, 130) if enraged or fraction < 0.35
+                      else (255, 205, 90))
             fill = pygame.Rect(bar.x + 1, bar.y + 1,
                                max(1, int((bar.w - 2) * fraction)), bar.h - 2)
             pygame.draw.rect(surface, colour, fill, border_radius=2)
@@ -813,12 +942,21 @@ class RenderMixin:
         pygame.draw.rect(surface, (110, 80, 130), bar, width=1,
                          border_radius=3)
 
-        # Nameplate: which sentinel this is, and when it is angry.
         tier = max(1, self.wave // BOSS_EVERY)
-        tag = f"SENTINEL {tier}"
+        tag = f"{BOSS_LABELS[boss.kind]} {tier}"
+        alive = [m for m in boss.modules if m.alive]
+        if alive:
+            word = (BOSS_MODULE_LABELS[alive[0].kind] if len(alive) == 1
+                    else BOSS_MODULE_PLURALS[alive[0].kind])
+            tag += f" · {len(alive)} {word}"
+        elif boss.modules:
+            tag += " · EXPOSED"
         if enraged:
             tag += "  //  OVERDRIVE"
-        colour = (255, 150, 168) if enraged else (255, 196, 214)
+        colour = (255, 150, 168) if enraged else {
+            "hive": (255, 210, 150),
+            "dreadnought": (205, 225, 255),
+        }.get(boss.kind, (255, 196, 214))
         label = self.font_tiny.render(tag, True, colour)
         surface.blit(label, (x + w // 2 - label.get_width() // 2,
                              bar.y - label.get_height() - 3))
@@ -862,8 +1000,20 @@ class RenderMixin:
             surface.blit(glow, (r.x - 4, r.y - 4))
         for b in self.alien_bullets:
             r = b.rect()
-            colour = (TURRET_BULLET_COLOR if b.kind == "turret"
-                      else ALIEN_BULLET_COLOR)
+            if b.kind == "heavy":
+                pygame.draw.rect(surface, DREAD_BULLET_COLOR, r,
+                                 border_radius=4)
+                pygame.draw.rect(surface, (255, 220, 220),
+                                 r.inflate(-4, -8), border_radius=2)
+                continue
+            if b.kind == "hive":
+                colour = HIVE_BULLET_COLOR
+            elif b.kind == "boss":
+                colour = BOSS_BULLET_COLOR
+            elif b.kind == "turret":
+                colour = TURRET_BULLET_COLOR
+            else:
+                colour = ALIEN_BULLET_COLOR
             pygame.draw.rect(surface, colour, r, border_radius=3)
 
     def _powerup_sprite(self, kind: str,

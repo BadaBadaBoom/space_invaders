@@ -16,8 +16,11 @@ from config import (
     ALIEN_W,
     AVATAR_SHEET,
     BOSS_ENTRY_TIME,
+    BOSS_EVERY,
     BOSS_H,
     BOSS_HP_BASE,
+    BOSS_LABELS,
+    BOSS_MODULE_HP,
     BOSS_SCORE_BASE,
     BOSS_W,
     BOSS_Y,
@@ -152,6 +155,7 @@ def selftest(seconds: float) -> int:
     check_powerups()
     check_boss(scores)
     check_boss_hazards(scores)
+    check_boss_variety()
     check_dash()
     check_divers()
     check_feedback()
@@ -1421,6 +1425,158 @@ def check_boss_hazards(leaderboard: Leaderboard | None = None) -> None:
     game.update(1 / 60)
     assert game.state == "gameover", (
         "boss at the landing line did not end the run")
+
+
+def check_boss_variety() -> None:
+    """Three capital ships rotate, each with modules and its own volleys."""
+    game = Game(seed=121)
+    game.start()
+    assert game.boss_kind_for(5) == "sentinel"
+    assert game.boss_kind_for(10) == "hive"
+    assert game.boss_kind_for(15) == "dreadnought"
+    assert game.boss_kind_for(20) == "sentinel"
+
+    layouts = (
+        (5, "sentinel", "gun", 2),
+        (10, "hive", "sac", 3),
+        (15, "dreadnought", "cannon", 2),
+    )
+    for wave, kind, module_kind, count in layouts:
+        game.wave = wave
+        game.spawn_wave()
+        boss = game.boss
+        assert boss is not None and boss.kind == kind
+        assert len(boss.modules) == count
+        assert all(m.kind == module_kind and m.alive
+                   for m in boss.modules)
+        tier = wave // BOSS_EVERY
+        assert all(m.max_hp == BOSS_MODULE_HP[module_kind] + tier - 1
+                   for m in boss.modules)
+        game.begin_wave_intro(cleared=False)
+        assert BOSS_LABELS[kind] in game.wave_intro_subtitle
+        assert game.wave_intro_detail
+        game.update_boss(BOSS_ENTRY_TIME)
+        game.draw(game.canvas)
+
+        # Modules follow the hull as it sways.
+        module = boss.modules[0]
+        before = module.rect_at(boss)
+        boss.x += 10
+        after = module.rect_at(boss)
+        assert after.x == before.x + 10
+        boss.x -= 10
+
+    # A module absorbs the hit before the hull and pays when destroyed.
+    game.wave = 5
+    game.spawn_wave()
+    game.update_boss(BOSS_ENTRY_TIME)
+    boss = game.boss
+    module = boss.modules[0]
+    rect = module.rect_at(boss)
+    game.player_bullets = [Bullet(rect.centerx, rect.centery,
+                                  -PLAYER_BULLET_SPEED, True)]
+    game.score = 0
+    game.shots_hit = 0
+    hull_hp = boss.hp
+    game.check_collisions()
+    assert module.hp == module.max_hp - 1
+    assert boss.hp == hull_hp, "module hit damaged the hull"
+    assert game.shots_hit == 1
+    module.hp = 1
+    rect = module.rect_at(boss)
+    game.player_bullets = [Bullet(rect.centerx, rect.centery,
+                                  -PLAYER_BULLET_SPEED, True)]
+    game.check_collisions()
+    assert not module.alive and game.score == module.points
+    assert any(p[2] == f"+{module.points}" for p in game.popups)
+    hull_hp = boss.hp
+    game.player_bullets = [Bullet(boss.x + BOSS_W / 2,
+                                  boss.y + BOSS_H / 2,
+                                  -PLAYER_BULLET_SPEED, True)]
+    game.check_collisions()
+    assert boss.hp == hull_hp - 1, "hull stopped taking damage"
+
+    # Sentinel volleys weaken as its gun pods die.
+    game.wave = 5
+    game.spawn_wave()
+    game.update_boss(BOSS_ENTRY_TIME)
+    boss = game.boss
+    game.player.x = LEFT_WALL + 4
+    game.boss_volley_index = 0
+    game.alien_bullets.clear()
+    game.fire_boss_volley()
+    assert len(game.alien_bullets) == 5
+    game.alien_bullets.clear()
+    game.fire_boss_volley()
+    aimed = list(game.alien_bullets)
+    assert len(aimed) == 3 and all(b.vx < 0 for b in aimed)
+    game.alien_bullets.clear()
+    game.fire_boss_volley()
+    assert len(game.alien_bullets) == 6
+    for pod in boss.modules:
+        pod.alive = False
+    game.boss_volley_index = 0
+    game.alien_bullets.clear()
+    game.fire_boss_volley()
+    assert len(game.alien_bullets) == 3
+    game.alien_bullets.clear()
+    game.fire_boss_volley()
+    assert len(game.alien_bullets) == 1
+    game.alien_bullets.clear()
+    game.fire_boss_volley()
+    assert len(game.alien_bullets) == 2
+
+    # Hive: sac bursts, spore rain, aimed pair, and sac-fed kamikazes.
+    game.wave = 10
+    game.spawn_wave()
+    game.update_boss(BOSS_ENTRY_TIME)
+    boss = game.boss
+    game.boss_volley_index = 0
+    game.alien_bullets.clear()
+    game.fire_boss_volley()
+    assert len(game.alien_bullets) == 3
+    assert all(b.kind == "hive" for b in game.alien_bullets)
+    game.alien_bullets.clear()
+    game.fire_boss_volley()
+    assert len(game.alien_bullets) == 6
+    game.alien_bullets.clear()
+    game.fire_boss_volley()
+    assert len(game.alien_bullets) == 2
+    assert all(b.kind == "hive" for b in game.alien_bullets)
+    game.aliens = []
+    game.start_boss_dive()
+    assert 1 <= len(game.aliens) <= DIVE_MAX_GROUP
+    assert all(a.y > boss.y + BOSS_H for a in game.aliens)
+    for sac in boss.modules:
+        sac.alive = False
+    game.aliens = []
+    game.start_boss_dive()
+    assert game.aliens == [], "destroyed sacs still summoned kamikazes"
+
+    # Dreadnought: broadside, heavy rail shots, and a gated bullet wall.
+    game.wave = 15
+    game.spawn_wave()
+    game.update_boss(BOSS_ENTRY_TIME)
+    boss = game.boss
+    game.boss_volley_index = 0
+    game.alien_bullets.clear()
+    game.fire_boss_volley()
+    assert len(game.alien_bullets) == 6
+    game.alien_bullets.clear()
+    game.fire_boss_volley()
+    rails = [b for b in game.alien_bullets if b.kind == "heavy"]
+    assert len(rails) == 2
+    assert all(b.width == 8 and b.height == 18 for b in rails)
+    game.alien_bullets.clear()
+    game.fire_boss_volley()
+    assert len(game.alien_bullets) == 8
+    for cannon in boss.modules:
+        cannon.alive = False
+    game.boss_volley_index = 1
+    game.alien_bullets.clear()
+    game.fire_boss_volley()
+    assert len(game.alien_bullets) == 1
+    assert game.alien_bullets[0].kind == "heavy"
 
 
 def check_dash() -> None:

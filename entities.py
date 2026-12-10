@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import pygame
 
@@ -46,11 +46,15 @@ class Bullet:
 
     @property
     def width(self) -> int:
-        return 4 if self.from_player else 6
+        if self.from_player:
+            return 4
+        return 8 if self.kind == "heavy" else 6
 
     @property
     def height(self) -> int:
-        return 14 if self.from_player else 16
+        if self.from_player:
+            return 14
+        return 18 if self.kind == "heavy" else 16
 
     def rect(self) -> pygame.Rect:
         return pygame.Rect(int(self.x), int(self.y), self.width, self.height)
@@ -188,6 +192,26 @@ class PowerUp:
 
 
 @dataclass
+class BossModule:
+    """A destructible weak point that follows its parent boss."""
+
+    kind: str
+    ox: float
+    oy: float
+    w: int
+    h: int
+    hp: int
+    max_hp: int
+    points: int
+    alive: bool = True
+    flash: float = 0.0
+
+    def rect_at(self, boss: "Boss") -> pygame.Rect:
+        return pygame.Rect(int(boss.x + self.ox), int(boss.y + self.oy),
+                           self.w, self.h)
+
+
+@dataclass
 class Boss:
     """The wide machine that replaces the formation every fifth wave."""
 
@@ -196,6 +220,8 @@ class Boss:
     hp: int
     max_hp: int
     points: int
+    kind: str = "sentinel"
+    modules: list[BossModule] = field(default_factory=list)
 
     def rect(self) -> pygame.Rect:
         return pygame.Rect(int(self.x), int(self.y), BOSS_W, BOSS_H)

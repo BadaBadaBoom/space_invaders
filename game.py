@@ -22,13 +22,21 @@ from config import (
     ALIEN_W,
     BOSS_EVERY,
     BOSS_COLOR,
+    BOSS_CYCLE,
     BOSS_ENTRY_TIME,
     BOSS_FIRE_MAX,
     BOSS_FIRE_MIN,
     BOSS_H,
     BOSS_HP_BASE,
+    BOSS_HP_SCALE,
     BOSS_HP_STEP,
+    BOSS_LABELS,
     BOSS_LIGHT,
+    BOSS_MODULE_COLORS,
+    BOSS_MODULE_HINTS,
+    BOSS_MODULE_HP,
+    BOSS_MODULE_LAYOUTS,
+    BOSS_MODULE_POINTS,
     BOSS_RAGE_FIRE_SCALE,
     BOSS_RAGE_SWAY_SCALE,
     BOSS_SCORE_BASE,
@@ -69,6 +77,7 @@ from config import (
     DIVE_SPEED_X,
     DIVE_START_VY,
     DIVE_TURN,
+    DREAD_RAIL_SPEED,
     DRIFTER_LIFE,
     DRIFTER_RESPAWN,
     DRIFTER_SPAWN_DELAY,
@@ -85,6 +94,7 @@ from config import (
     GAP_X,
     GAP_Y,
     HEIGHT,
+    HIVE_DIVE_SCALE,
     HURT_FLASH_TIME,
     LANDING_Y,
     LEADERBOARD_ROWS,
@@ -124,6 +134,7 @@ from config import (
     ROW_POINTS,
     ROWS,
     RECORD_BANNER_TIME,
+    SHAKE_BOSS_MODULE,
     SHAKE_BOSS_RAGE,
     SHAKE_DRIFTER,
     SHAKE_LIFE_LOST,
@@ -172,6 +183,7 @@ from deps import metal
 from entities import (
     Alien,
     Boss,
+    BossModule,
     Bullet,
     Drifter,
     Mine,
@@ -541,20 +553,48 @@ class Game(RenderMixin):
                     drop_timer=drop_timer,
                 ))
 
+    def boss_kind_for(self, wave: int) -> str:
+        """Rotate the three capital ships, one per boss tier."""
+        tier = max(1, wave // BOSS_EVERY)
+        return BOSS_CYCLE[(tier - 1) % len(BOSS_CYCLE)]
+
+    def make_boss_modules(self, kind: str, tier: int) -> list[BossModule]:
+        """Build a boss's optional weak points, scaled with the tier."""
+        modules = []
+        for module_kind, ox, oy, w, h in BOSS_MODULE_LAYOUTS[kind]:
+            hp = BOSS_MODULE_HP[module_kind] + max(0, tier - 1)
+            modules.append(BossModule(
+                kind=module_kind,
+                ox=ox,
+                oy=oy,
+                w=w,
+                h=h,
+                hp=hp,
+                max_hp=hp,
+                points=(BOSS_MODULE_POINTS[module_kind]
+                        + 25 * max(0, tier - 1)),
+            ))
+        return modules
+
     def spawn_boss(self) -> None:
         """Field the wave's boss: tougher and richer with every fifth wave."""
         tier = self.wave // BOSS_EVERY           # 1 on wave 5, 2 on wave 10
-        hp = BOSS_HP_BASE + BOSS_HP_STEP * (tier - 1)
+        kind = self.boss_kind_for(self.wave)
+        hp = int((BOSS_HP_BASE + BOSS_HP_STEP * (tier - 1))
+                 * BOSS_HP_SCALE[kind])
         self.boss = Boss(
             x=(WIDTH - BOSS_W) / 2,
             y=-BOSS_H,
             hp=hp,
             max_hp=hp,
             points=BOSS_SCORE_BASE + BOSS_SCORE_STEP * (tier - 1),
+            kind=kind,
+            modules=self.make_boss_modules(kind, tier),
         )
         self.boss_entry = BOSS_ENTRY_TIME
         self.boss_raged = False
         self.boss_ghost_hp = hp
+        self.boss_gate_index = 0
         self.fire_timer = BOSS_FIRE_MAX
 
     def choose_music_genre(self) -> str | None:
@@ -605,7 +645,10 @@ class Game(RenderMixin):
         self.wave_intro_boss = boss
         self.wave_intro_detail = ""
         if boss:
-            self.wave_intro_subtitle = "CAPITAL SHIP INBOUND"
+            kind = self.boss_kind_for(self.wave)
+            self.wave_intro_subtitle = (
+                f"{BOSS_LABELS[kind]} · CAPITAL SHIP INBOUND")
+            self.wave_intro_detail = BOSS_MODULE_HINTS[kind]
         elif cleared:
             medal = self.last_wave_medal
             if medal:
@@ -816,8 +859,10 @@ class Game(RenderMixin):
             if self.dive_timer <= 0:
                 if self.boss is not None:
                     self.start_boss_dive()
-                    self.dive_timer = (self.rng.uniform(*DIVE_INTERVAL)
-                                       * self.dive_interval_scale())
+                    interval = self.rng.uniform(*DIVE_INTERVAL)
+                    if self.boss.kind == "hive":
+                        interval *= HIVE_DIVE_SCALE
+                    self.dive_timer = interval * self.dive_interval_scale()
                 elif len(self.formation_aliens()) > DIVE_MIN_ALIVE:
                     self.start_dive()
                     spread = max(0.55, 1.0 - 0.04 * (self.wave - 1))
@@ -885,7 +930,40 @@ class Game(RenderMixin):
         self.play("dive")
 
     def start_boss_dive(self) -> None:
-        """Summon one to five kamikazes at random points around the boss."""
+        """Summon kamikazes; the Hive spends its sacs to do so."""
+        boss = self.boss
+        if boss is not None and boss.kind == "hive":
+            sacs = [m for m in boss.modules if m.kind == "sac" and m.alive]
+            if not sacs:
+                return
+            count = self.rng.randint(1, min(DIVE_MAX_GROUP, 1 + len(sacs)))
+            for _ in range(count):
+                sac = self.rng.choice(sacs)
+                rect = sac.rect_at(boss)
+                x = clamp(rect.centerx - ALIEN_W / 2
+                          + self.rng.uniform(-8.0, 8.0),
+                          LEFT_WALL + 8, RIGHT_WALL - ALIEN_W - 8)
+                y = boss.y + BOSS_H + self.rng.uniform(6.0, 24.0)
+                self.aliens.append(Alien(
+                    col=self.rng.randrange(COLS),
+                    row=self.rng.randrange(ROWS),
+                    x=x,
+                    y=y,
+                    diving=True,
+                    vx=(self.rng.choice((-1, 1))
+                        * self.rng.uniform(40.0, 110.0)),
+                    vy=DIVE_START_VY,
+                ))
+                self.rings.append([
+                    rect.centerx, rect.centery, 6.0, 0.34,
+                    BOSS_MODULE_COLORS["sac"],
+                ])
+                self.flashes.append([
+                    rect.centerx, rect.centery, 0.12, 0.12,
+                    (255, 255, 255), 18.0,
+                ])
+            self.play("dive")
+            return
         count = self.rng.randint(1, DIVE_MAX_GROUP)
         for _ in range(count):
             row = self.rng.randrange(ROWS)
@@ -925,6 +1003,8 @@ class Game(RenderMixin):
         boss.x = clamp((WIDTH - BOSS_W) / 2 + sway,
                        LEFT_WALL + 6, RIGHT_WALL - BOSS_W - 6)
         self.boss_flash = max(0.0, self.boss_flash - dt)
+        for module in boss.modules:
+            module.flash = max(0.0, module.flash - dt)
         if self.boss_entry > 0:
             # Slide down from above the arena before the fight begins.
             self.boss_entry = max(0.0, self.boss_entry - dt)
@@ -967,43 +1047,166 @@ class Game(RenderMixin):
                 self.shield_blink_wait = self.rng.uniform(
                     *SHIELD_BLINK_INTERVAL)
 
+    def spawn_boss_bullet(self, cx: float, y: float, vy: float,
+                          vx: float = 0.0, kind: str = "boss") -> None:
+        """Fire one boss bolt centred on *cx*, with the right hull width."""
+        width = 8 if kind == "heavy" else 6
+        self.alien_bullets.append(Bullet(
+            x=cx - width / 2,
+            y=y,
+            vx=vx,
+            vy=vy,
+            from_player=False,
+            kind=kind,
+        ))
+
     def fire_boss_volley(self) -> None:
-        """Cycle a hull-wide fan, an aimed triple, and a scattered rain."""
+        """Dispatch the current capital ship's signature attack."""
         boss = self.boss
         if boss is None:
             return
         pattern = self.boss_volley_index % 3
         self.boss_volley_index += 1
+        if boss.kind == "hive":
+            self.fire_hive_volley(boss, pattern)
+        elif boss.kind == "dreadnought":
+            self.fire_dreadnought_volley(boss, pattern)
+        else:
+            self.fire_sentinel_volley(boss, pattern)
+
+    def fire_sentinel_volley(self, boss: Boss, pattern: int) -> None:
+        """Fan, aimed spread and rain, all weakened when gun pods die."""
+        pods = sum(1 for m in boss.modules
+                   if m.kind == "gun" and m.alive)
         cx = boss.x + BOSS_W / 2
         bottom = boss.y + BOSS_H
         if pattern == 0:
-            # Fan: one shot from each pod position across the hull.
-            for i in range(5):
-                x = boss.x + 16 + i * (BOSS_W - 32) / 4
-                self.alien_bullets.append(Bullet(
-                    x=x - 3, y=bottom, vy=ALIEN_BULLET_SPEED,
-                    from_player=False))
+            count = 3 + pods
+            for i in range(count):
+                px = boss.x + 16 + i * (BOSS_W - 32) / max(1, count - 1)
+                self.spawn_boss_bullet(px, bottom, ALIEN_BULLET_SPEED)
         elif pattern == 1:
-            # Aimed: a tight triple that converges on the ship.
             dx = self.player.center_x - cx
             dy = max(40.0, self.player.y - bottom)
             length = math.hypot(dx, dy)
             speed = BOSS_VOLLEY_SPEED
             vx = clamp(speed * dx / length, -180.0, 180.0)
             vy = max(80.0, speed * dy / length)
-            for offset in (-14, 0, 14):
-                self.alien_bullets.append(Bullet(
-                    x=cx + offset - 3, y=bottom, vy=vy,
-                    from_player=False, vx=vx))
+            if pods >= 2:
+                offsets = (-14, 0, 14)
+            elif pods == 1:
+                offsets = (-10, 10)
+            else:
+                offsets = (0,)
+            for offset in offsets:
+                self.spawn_boss_bullet(cx + offset, bottom, vy, vx=vx)
         else:
-            # Rain: scattered shots with mixed fall speeds.
-            for _ in range(6):
-                self.alien_bullets.append(Bullet(
-                    x=self.rng.uniform(LEFT_WALL, RIGHT_WALL) - 3,
-                    y=bottom,
-                    vy=self.rng.uniform(ALIEN_BULLET_SPEED * 0.8,
-                                        ALIEN_BULLET_SPEED * 1.35),
-                    from_player=False))
+            for _ in range(2 + 2 * pods):
+                self.spawn_boss_bullet(
+                    self.rng.uniform(LEFT_WALL, RIGHT_WALL),
+                    bottom,
+                    self.rng.uniform(ALIEN_BULLET_SPEED * 0.8,
+                                     ALIEN_BULLET_SPEED * 1.35),
+                )
+
+    def fire_hive_volley(self, boss: Boss, pattern: int) -> None:
+        """Brood bursts, slow spore rain and an aimed pair."""
+        sacs = [m for m in boss.modules
+                if m.kind == "sac" and m.alive]
+        cx = boss.x + BOSS_W / 2
+        bottom = boss.y + BOSS_H
+        if pattern == 0:
+            origins = [m.rect_at(boss).centerx for m in sacs] or [cx]
+            for px in origins:
+                vx = clamp((px - cx) * 1.2, -90.0, 90.0)
+                self.spawn_boss_bullet(
+                    px, bottom, ALIEN_BULLET_SPEED * 0.9,
+                    vx=vx, kind="hive")
+        elif pattern == 1:
+            for _ in range(3 + len(sacs)):
+                self.spawn_boss_bullet(
+                    self.rng.uniform(LEFT_WALL, RIGHT_WALL),
+                    bottom,
+                    self.rng.uniform(ALIEN_BULLET_SPEED * 0.6,
+                                     ALIEN_BULLET_SPEED * 0.9),
+                    kind="hive",
+                )
+        else:
+            dx = self.player.center_x - cx
+            dy = max(40.0, self.player.y - bottom)
+            length = math.hypot(dx, dy)
+            speed = 280.0
+            vx = clamp(speed * dx / length, -170.0, 170.0)
+            vy = max(80.0, speed * dy / length)
+            for offset in (-12, 12):
+                self.spawn_boss_bullet(
+                    cx + offset, bottom, vy, vx=vx, kind="hive")
+
+    def fire_dreadnought_volley(self, boss: Boss, pattern: int) -> None:
+        """Broadside, rail-cannon heavies, and a bullet wall with one gap."""
+        cannons = [m for m in boss.modules
+                   if m.kind == "cannon" and m.alive]
+        cx = boss.x + BOSS_W / 2
+        bottom = boss.y + BOSS_H
+        if pattern == 0:
+            for i in range(6):
+                side = -1 if i % 2 == 0 else 1
+                px = cx + side * (26 + (i // 2) * 14)
+                vy = ALIEN_BULLET_SPEED * (1.0 if i % 2 == 0 else 0.85)
+                self.spawn_boss_bullet(px, bottom, vy)
+        elif pattern == 1:
+            origins = ([m.rect_at(boss).centerx for m in cannons]
+                       or [cx])
+            for px in origins:
+                dx = self.player.center_x - px
+                dy = max(40.0, self.player.y - bottom)
+                length = math.hypot(dx, dy)
+                vx = clamp(DREAD_RAIL_SPEED * dx / length, -160.0, 160.0)
+                vy = max(100.0, DREAD_RAIL_SPEED * dy / length)
+                self.spawn_boss_bullet(
+                    px, bottom, vy, vx=vx, kind="heavy")
+        else:
+            gap = 1 + (self.boss_gate_index % 7)
+            self.boss_gate_index += 1
+            for i in range(9):
+                if i == gap:
+                    continue
+                px = LEFT_WALL + 20 + i * (
+                    (RIGHT_WALL - LEFT_WALL - 40) / 8)
+                self.spawn_boss_bullet(
+                    px, bottom, ALIEN_BULLET_SPEED * 0.8)
+
+    def boss_module_at(self, rect: pygame.Rect) -> BossModule | None:
+        """The first live module under a player shot, if any."""
+        boss = self.boss
+        if boss is None:
+            return None
+        for module in boss.modules:
+            if module.alive and rect.colliderect(module.rect_at(boss)):
+                return module
+        return None
+
+    def damage_boss_module(self, module: BossModule) -> None:
+        """Chip a weak point; destroying it removes part of the boss's kit."""
+        boss = self.boss
+        if boss is None or not module.alive:
+            return
+        module.hp -= 1
+        module.flash = 0.09
+        self.shots_hit += 1
+        self.play("hit")
+        rect = module.rect_at(boss)
+        self.spawn_sparks(rect.centerx, rect.centery)
+        if module.hp > 0:
+            return
+        module.alive = False
+        colour = BOSS_MODULE_COLORS[module.kind]
+        self.score += module.points
+        self.spawn_popup(rect.centerx, rect.y - 4,
+                         f"+{module.points}", colour)
+        self.explode(rect.centerx, rect.centery,
+                     [colour, (255, 255, 255), BOSS_LIGHT])
+        self.add_shake(SHAKE_BOSS_MODULE)
 
     def damage_boss(self) -> None:
         boss = self.boss
@@ -1061,6 +1264,13 @@ class Game(RenderMixin):
         palette = [BOSS_COLOR, BOSS_LIGHT, (255, 255, 255)]
         for offset in (-BOSS_W * 0.30, 0.0, BOSS_W * 0.30):
             self.explode(cx + offset, cy + self.rng.uniform(-10, 10), palette)
+        for module in boss.modules:
+            if not module.alive:
+                continue
+            rect = module.rect_at(boss)
+            self.explode(rect.centerx, rect.centery,
+                         [BOSS_MODULE_COLORS[module.kind],
+                          BOSS_LIGHT, (255, 255, 255)])
         self.play("boom")
         self.victory_timer = 1.6
         self.spawn_powerup(self.roll_powerup_kind(), cx, cy)
@@ -1560,7 +1770,11 @@ class Game(RenderMixin):
                 continue
             if (self.boss is not None and self.boss_entry <= 0
                     and path.colliderect(self.boss.rect())):
-                self.damage_boss()
+                module = self.boss_module_at(path)
+                if module is not None:
+                    self.damage_boss_module(module)
+                else:
+                    self.damage_boss()
                 continue
             if self.ufo is not None and path.colliderect(self.ufo.rect()):
                 self.hit_ufo()

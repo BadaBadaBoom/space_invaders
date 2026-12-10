@@ -238,6 +238,7 @@ DIVE_ACCEL = 240.0
 DIVE_TURN = 2.5             # how quickly a dive turns toward the ship
 
 # Boss wave: every fifth wave a single wide machine replaces the formation.
+# The three machines rotate Sentinel -> Hive -> Dreadnought.
 BOSS_EVERY = 5
 BOSS_W, BOSS_H = 132, 58
 BOSS_Y = FORMATION_TOP + 12
@@ -255,6 +256,58 @@ BOSS_VOLLEY_SPEED = 250.0
 BOSS_COLOR = (238, 120, 190)
 BOSS_DARK = (58, 26, 62)
 BOSS_LIGHT = (255, 210, 120)
+
+BOSS_CYCLE = ("sentinel", "hive", "dreadnought")
+BOSS_LABELS = {
+    "sentinel": "SENTINEL",
+    "hive": "HIVE",
+    "dreadnought": "DREADNOUGHT",
+}
+BOSS_HP_SCALE = {"sentinel": 1.0, "hive": 0.90, "dreadnought": 1.15}
+BOSS_MODULE_HP = {"gun": 5, "sac": 4, "cannon": 6}
+BOSS_MODULE_POINTS = {"gun": 150, "sac": 150, "cannon": 200}
+BOSS_MODULE_LABELS = {"gun": "GUN POD", "sac": "SPAWN SAC", "cannon": "RAIL CANNON"}
+BOSS_MODULE_PLURALS = {"gun": "PODS", "sac": "SACS", "cannon": "RAILS"}
+BOSS_MODULE_HINTS = {
+    "sentinel": "SHOOT THE GUN PODS",
+    "hive": "SHOOT THE SPAWN SACS",
+    "dreadnought": "SHOOT THE RAIL CANNONS",
+}
+BOSS_MODULE_COLORS = {
+    "gun": (255, 196, 120),
+    "sac": (255, 120, 180),
+    "cannon": (170, 210, 255),
+}
+# Offset, width, height for each boss's optional weak-point modules.
+BOSS_MODULE_LAYOUTS = {
+    "sentinel": (
+        ("gun", 4, 24, 24, 18),
+        ("gun", BOSS_W - 28, 24, 24, 18),
+    ),
+    "hive": (
+        ("sac", 16, 10, 26, 22),
+        ("sac", 53, 7, 26, 22),
+        ("sac", 90, 10, 26, 22),
+    ),
+    "dreadnought": (
+        ("cannon", 2, 26, 30, 22),
+        ("cannon", BOSS_W - 32, 26, 30, 22),
+    ),
+}
+HIVE_COLOR = (220, 150, 80)
+HIVE_DARK = (56, 30, 20)
+HIVE_LIGHT = (255, 220, 140)
+HIVE_SAC_COLOR = (255, 120, 180)
+HIVE_BULLET_COLOR = (210, 120, 255)
+HIVE_DIVE_SCALE = 0.82
+BOSS_BULLET_COLOR = (255, 220, 120)
+DREAD_COLOR = (120, 160, 220)
+DREAD_DARK = (20, 28, 52)
+DREAD_LIGHT = (230, 240, 255)
+DREAD_CORE = (255, 90, 90)
+DREAD_BULLET_COLOR = (255, 120, 120)
+DREAD_RAIL_SPEED = 330.0
+SHAKE_BOSS_MODULE = 5.0
 
 # NASA story card on the game-over screen.
 NEWS_URL = "https://www.nasa.gov/news/recently-published/"

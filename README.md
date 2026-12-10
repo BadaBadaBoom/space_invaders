@@ -380,44 +380,55 @@ screens.
 
 ## Boss waves
 
-Every fifth wave fields one wide machine instead of the formation. A longer
-`CAPITAL SHIP INBOUND` card warns you first, then the hull **slides down from
-above the arena** over 1 second. It cannot fire until it settles, and its
-health bar and `SENTINEL 1` nameplate only appear once it is in place. After
-that it hovers near the top, swaying ±46 px, brings no formation escorts, and
+Every fifth wave fields one capital ship instead of the formation. Three
+machines rotate: **Sentinel** on waves 5, 20, 35…, **Hive** on 10, 25, 40…,
+and **Dreadnought** on 15, 30, 45…. A longer
+`<NAME> · CAPITAL SHIP INBOUND` card warns you first, then the hull **slides
+down from above the arena** over 1 second. It cannot fire until it settles,
+and its health bar and nameplate only appear once it is in place. After that
+it hovers near the top, swaying ±46 px, brings no formation escorts, and
 slowly descends at the same average pace as a full formation. Reaching the
 landing line ends the run, just as it does for the little aliens.
 
-- **Descent**: the hull keeps moving downward at the formation's full-fleet
-  drop pace (`FORMATION_BASE_SPEED`, `FORMATION_SPEED_RAMP`,
-  `FORMATION_THINNING_SPEED`, `DROP_DISTANCE`), scaled by the wave. It stops at
-  the landing line; if it gets there before you kill it, the run ends.
+| Boss | Hull | Modules | Signature attacks |
+| --- | --- | --- | --- |
+| `SENTINEL` | angular pink hex hull | 2 gun pods | fan, aimed spread, scatter rain; each dead pod removes shots |
+| `HIVE` | organic amber carapace | 3 spawn sacs | brood bursts, spore rain, aimed pair; sacs feed kamikaze summons |
+| `DREADNOUGHT` | steel wedge battleship | 2 rail cannons | broadside, heavy aimed rail shots, 9-lane wall with one safe lane |
 
-- **Health** scales with the boss number — 30 hits on wave 5, 42 on wave 10,
-  54 on wave 15 — shown as a segmented bar above the hull that turns red in
-  the last third. A pale **ghost segment** drains a beat behind the real bar,
-  so a burst of damage stays legible against the health it just removed.
-- **Three fire patterns** cycle: a five-shot fan from across the hull, a
-  three-shot volley aimed at your current position (its bullets lean
-  horizontally to reach a ship at either wall), and a six-shot rain scattered
-  across the arena at mixed speeds.
-- **Kamikaze summons**: between volleys the boss can open one to five random
-  portals in the arena below its hull. Each spits out a diving alien that
-  steers like an ordinary dive-bomber; they can be shot for their row's
-  points, and they all die with the boss.
+- **Destructible modules**: each boss carries optional weak points mounted on
+  its hull. A shot that lands on a module damages the module instead of the
+  hull, flashes it, and drains its own small health bar. Destroying one pays
+  bonus points and removes or weakens part of the boss's kit. Module health
+  and payout scale with the boss number. The hull remains damageable anywhere
+  outside a module, so modules are tactical shortcuts rather than locks.
+- **Sentinel**: two gun pods. With both alive it fires a five-shot fan, a
+  three-shot aimed spread and six rain shots; each destroyed pod removes
+  shots from all three patterns.
+- **Hive**: three spawn sacs. Sacs fire brood bursts and feed the boss's
+  kamikaze portals; destroying them reduces (and eventually stops) the
+  summons. Its volleys add slow spore rain and an aimed pair.
+- **Dreadnought**: two rail cannons. Its broadside is a six-shot alternating
+  pattern; live cannons add heavy aimed rail bolts, and every third volley is
+  a nine-lane bullet wall with one safe lane. Destroying both cannons leaves
+  only a single centre heavy shot.
+- **Health** scales with the boss number and hull kind, shown as a segmented
+  bar above the hull that turns red in the last third. A pale **ghost
+  segment** drains a beat behind the real bar, so a burst of damage stays
+  legible against the health it just removed.
 - **Phasing bunkers**: every 2–3 seconds the bunkers blink out for
   `SHIELD_BLINK_TIME` (0.8 s). While phased they neither block bullets nor
   take damage; when they return they keep the exact craters they had before.
   The boss entrance is protected by solid cover, and the bunkers return for
   the victory beat.
 - **Overdrive** starts the moment the hull crosses half health: the palette
-  flashes to warning reds, the `SENTINEL` nameplate gains `// OVERDRIVE`, the
-  arena shakes, a ring and sparks burst off the hull, and its sway and volley
-  rate increase (`BOSS_RAGE_SWAY_SCALE`, `BOSS_RAGE_FIRE_SCALE`).
+  flashes to warning reds, the nameplate gains `// OVERDRIVE`, the arena
+  shakes, a ring and sparks burst off the hull, and its sway and volley rate
+  increase (`BOSS_RAGE_SWAY_SCALE`, `BOSS_RAGE_FIRE_SCALE`).
 - Each bullet hit is one point of damage and flashes the hull. The kill clears
   every enemy bullet, pays 1000 points (plus 250 per later boss), explodes
-  three times, drops a guaranteed power-up capsule, and holds the arena for
-  1.6 s before the next wave starts.
+  three times plus any surviving modules, drops a guaranteed power-up capsule,
+  and holds the arena for 1.6 s before the next wave starts.
 - Only one avatar badge floats during a boss wave, so the fight stays readable.
 
 ## 1960s cover art backdrops
@@ -532,10 +543,11 @@ present loop roughly halved, with the draw pass about twice as fast.
   FRENZY / OVERCHARGE / CONVOY mutators layer on from wave 9
 - **Power-up capsules**: some alien kills drop a falling capsule for rapid
   fire, triple shot or a bunker repair
-- **A boss every fifth wave**: a warning card, a slide-in entrance, a
-  `SENTINEL` nameplate, a ghost-drained HP bar, three fire patterns, kamikaze
-  summons, phasing bunkers, a formation-paced descent toward the landing line,
-  and an overdrive phase below half health
+- **A boss every fifth wave**: three rotating capital ships — the Sentinel,
+  Hive and Dreadnought — each with its own silhouette, attack patterns,
+  destructible modules, nameplate, ghost-drained HP bar, kamikaze summons or
+  heavy rail fire, phasing bunkers, a formation-paced descent, and an
+  overdrive phase below half health
 - 3 lives; a hit bursts the ship where it actually died, pulses a red edge
   vignette and blinks the lost life icon as the replacement ship arrives
 - **A dash**: double-tap a direction for an invulnerable 126 px burst that
@@ -676,9 +688,13 @@ leaving the arena, collisions, dash-through and points), power-up capsules
 (drop rate, falling, pickup, both timed boosts and repair), boss waves
 (warning card, entry slide
 and fire lock, scaling, sway bounds, descent pace and landing-line defeat,
-all three volleys, damage, ghost health,
+the Sentinel volleys, damage, ghost health,
 the overdrive trigger, kamikaze summons, phasing bunkers that keep their
-damage, kill payout and victory pause), the dash (double-tap
+damage, kill payout and victory pause), the boss rotation (Sentinel, Hive and
+Dreadnought hulls and module layouts, module-follows-hull geometry,
+module-first damage, module payouts, weakened Sentinel patterns, sac-fed Hive
+summons, heavy rail shots, the gated Dreadnought wall and kind intros), the
+dash (double-tap
 window, burst over held input, wall clamp, cooldown, invulnerability and
 dash-through kills), the wave scripts (the pincer gap and its shielders,
 shield armour absorbing exactly one hit, the turret lock and aimed shot, the
@@ -767,11 +783,16 @@ Power-up capsules use `POWERUP_DROP_CHANCE`, `POWERUP_FALL_SPEED`,
 `POWERUP_RAPID_SCALE`/`TIME`, `POWERUP_TRIPLE_TIME`, and the
 `POWERUP_KINDS`/`WEIGHTS`/`COLORS`/`LABELS` tables.
 
-The boss is tuned by `BOSS_EVERY`, `BOSS_ENTRY_TIME`, `BOSS_HP_BASE`/`STEP`,
+The bosses are tuned by `BOSS_EVERY`, `BOSS_CYCLE`, `BOSS_LABELS`,
+`BOSS_HP_SCALE`, `BOSS_ENTRY_TIME`, `BOSS_HP_BASE`/`STEP`,
 `BOSS_SCORE_BASE`/`STEP`, `BOSS_SWAY`/`SWAY_SPEED`, `BOSS_FIRE_MIN`/`MAX`,
-`BOSS_RAGE_FIRE_SCALE`/`BOSS_RAGE_SWAY_SCALE` and `BOSS_VOLLEY_SPEED`. Its
-kamikaze summons reuse `DIVE_MAX_GROUP` and the dive steering constants;
-bunker phasing uses `SHIELD_BLINK_INTERVAL` and `SHIELD_BLINK_TIME`.
+`BOSS_RAGE_FIRE_SCALE`/`BOSS_RAGE_SWAY_SCALE` and `BOSS_VOLLEY_SPEED`.
+Modules use `BOSS_MODULE_LAYOUTS`, `BOSS_MODULE_HP`, `BOSS_MODULE_POINTS`,
+`BOSS_MODULE_COLORS`, `BOSS_MODULE_HINTS` and `BOSS_MODULE_PLURALS`. The Hive
+adds `HIVE_DIVE_SCALE`; the Dreadnought adds `DREAD_RAIL_SPEED` and
+`DREAD_BULLET_COLOR`. Kamikaze summons reuse `DIVE_MAX_GROUP` and the dive
+steering constants; bunker phasing uses `SHIELD_BLINK_INTERVAL` and
+`SHIELD_BLINK_TIME`. Module explosions use `SHAKE_BOSS_MODULE`.
 
 The dash uses `DASH_TAP_WINDOW` (double-tap window), `DASH_SPEED`, `DASH_TIME`
 and `DASH_COOLDOWN`.
