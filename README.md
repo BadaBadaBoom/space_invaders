@@ -135,7 +135,7 @@ and painted backdrops, but no soundtrack.
 | `Space` | Fire (max 3 shots on screen) |
 | `P` | Pause / resume (the pause screen summarises the run) |
 | `I` | Toggle invincible test mode; it survives run restarts until turned off |
-| `H` | Help / field guide: controls, power-ups, enemies, waves, bosses, scoring and profile |
+| `H` | Help / field guide: controls, power-ups, enemies, waves, bosses, scoring, profile and settings |
 | `F2` | Settings: screen shake, flash effects, colorblind bullets, CRT |
 | `L` | High-score leaderboard (up/down, `PageUp`/`PageDown` or the mouse wheel to scroll) |
 | `1` / `2` / `3` | Title/game over: select Standard / Daily / Classic mode |
@@ -205,10 +205,15 @@ Press **F2** for the settings card:
 | --- | --- |
 | `SCREEN SHAKE` | 0–100% shake strength; 0 disables the camera jolt |
 | `FLASH EFFECTS` | Turns off the white impact flashes |
-| `COLORBLIND BULLETS` | Yellow player shots and blue ordinary enemy shots |
+| `COLORBLIND BULLETS` | Yellow player shots and blue ordinary enemy shots; specialised bullets keep their own palettes |
 | `SHIP PALETTE` | Cycles unlocked cosmetic ship colours |
 | `CRT FILTER` | Off / low / medium / high |
 | `CRT INTENSITY` | 0–100% strength |
+
+**Colorblind bullets** switches the ordinary palette to high-contrast yellow
+player shots and blue enemy shots. Turret, Hive, boss, and heavy bullets keep
+their own distinct colors and sizes. The **SETTINGS** page of the field guide
+shows a side-by-side OFF/ON graphic.
 
 Settings are saved to:
 
@@ -688,9 +693,9 @@ present loop roughly halved, with the draw pass about twice as fast.
 - Game over when you run out of lives **or** the formation reaches the landing line
 - Title, pause, and game-over screens: an attract-mode fleet and saucer
   behind the title, a pause card with score/wave/lives/accuracy, and a
-  game-over card that fades in over the death beat; an illustrated six-page
-  field guide on **H** covering controls, power-ups, enemies, waves, bosses and
-  scoring; a
+  game-over card that fades in over the death beat; an illustrated seven-page
+  field guide on **H** covering controls, power-ups, enemies, waves, bosses,
+  scoring and accessibility; a
   persisted accessibility/settings card on **F2**; a starfield plus a fresh
   1960s cover backdrop each wave, crossfaded in; particle debris; procedural
   sound effects and a different music genre per wave
@@ -854,7 +859,8 @@ mode, migrates old lists, isolates Standard/Daily/Classic, reloads correctly
 and records each run once, that daily seeds are stable, that Daily practice
 runs do not post, that consecutive Daily days build/reset streaks, that Classic disables
 bosses, scripts, mutators, drifters, capsules, dash and chains, that the help
-guide paints all six pages, that grade star ratings cache by grade and size, that
+guide paints all seven pages including the colorblind comparison, that grade
+star ratings cache by grade and size, that
 settings round-trip, clamp bad values and scale screen shake, that profile
 totals unlock achievements and cosmetic
 palettes without duplication, that shooting statistics follow

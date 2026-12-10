@@ -156,7 +156,7 @@ RECORD_BANNER_SCROLL = 190.0     # px/s of horizontal marquee travel
 
 # Help / field guide pages, in order.
 HELP_PAGES = ("CONTROLS", "ENEMIES", "WAVES", "BOSSES", "SCORING",
-              "PROFILE")
+              "PROFILE", "SETTINGS")
 
 # Flow beats: a short wave card freezes play between waves, while the
 # game-over shade and the red hurt vignette fade in/out instead of popping.

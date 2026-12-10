@@ -1707,6 +1707,7 @@ class RenderMixin:
             "CAPITAL SHIPS & MODULES",
             "CHAINS, MEDALS, GRADES & MODES",
             "ACHIEVEMENTS & COSMETICS",
+            "ACCESSIBILITY & DISPLAY",
         )
         subtitle = self.text(self.font_tiny, subtitles[page], UI_DIM)
         surface.blit(subtitle, (WIDTH // 2 - subtitle.get_width() // 2, 91))
@@ -1727,12 +1728,14 @@ class RenderMixin:
             self._draw_help_bosses(surface, accent)
         elif page == 4:
             self._draw_help_scoring(surface, accent)
-        else:
+        elif page == 5:
             self._draw_help_profile(surface, accent)
+        else:
+            self._draw_help_settings(surface, accent)
 
         hint = self.text(
             self.font_tiny,
-            "LEFT/RIGHT OR 1-6  PAGE      H / ESC  BACK", accent)
+            "LEFT/RIGHT OR 1-7  PAGE      H / ESC  BACK", accent)
         surface.blit(hint, (WIDTH // 2 - hint.get_width() // 2, 530))
 
     def _draw_help_controls(self, surface: pygame.Surface, header) -> None:
@@ -2172,6 +2175,64 @@ class RenderMixin:
             "SELECT AN UNLOCKED PALETTE IN F2 SETTINGS. COSMETIC ONLY.",
             (255, 220, 120))
         surface.blit(note2, (WIDTH // 2 - note2.get_width() // 2, 472))
+
+    def _draw_help_settings(self, surface: pygame.Surface, header) -> None:
+        surface.blit(self.text(self.font_tiny, "COLORBLIND BULLETS", header),
+                     (60, 122))
+        intro = self.text(
+            self.font_tiny,
+            "SWAP THE ORDINARY BULLET PALETTE FOR A HIGH-CONTRAST PAIR.",
+            UI_COLOR)
+        surface.blit(intro, (60, 146))
+        intro2 = self.text(
+            self.font_tiny,
+            "TOGGLE IN F2 → COLORBLIND BULLETS. SPECIAL BULLETS KEEP "
+            "THEIR OWN COLORS.", UI_DIM)
+        surface.blit(intro2, (60, 166))
+
+        panels = (
+            (pygame.Rect(60, 194, 330, 190), "COLORBLIND OFF",
+             PLAYER_BULLET_COLOR, ALIEN_BULLET_COLOR, UI_DIM),
+            (pygame.Rect(410, 194, 330, 190), "COLORBLIND ON",
+             COLORBLIND_PLAYER_BULLET, COLORBLIND_ALIEN_BULLET,
+             (255, 220, 120)),
+        )
+        for panel, title, player_bullet, enemy_bullet, title_colour in panels:
+            pygame.draw.rect(surface, (14, 18, 36), panel, border_radius=8)
+            pygame.draw.rect(surface, (62, 72, 112), panel, 1,
+                             border_radius=8)
+            label = self.text(self.font_small, title, title_colour)
+            surface.blit(label, (panel.centerx - label.get_width() // 2,
+                                 panel.y + 10))
+            for x, colour, name in (
+                (panel.x + 20, player_bullet, "PLAYER"),
+                (panel.x + 188, enemy_bullet, "ENEMY"),
+            ):
+                pygame.draw.rect(surface, colour, (x, panel.y + 38, 8, 8),
+                                 border_radius=2)
+                surface.blit(self.text(self.font_tiny, name, UI_COLOR),
+                             (x + 13, panel.y + 35))
+            # Enemy fire.
+            for i in range(3):
+                r = pygame.Rect(panel.centerx - 58, panel.y + 62 + i * 23,
+                                6, 16)
+                pygame.draw.rect(surface, enemy_bullet, r, border_radius=3)
+            # Player shot and ship.
+            shot = pygame.Rect(panel.centerx + 54, panel.y + 68, 4, 14)
+            pygame.draw.rect(surface, player_bullet, shot, border_radius=2)
+            self.draw_ship(surface, panel.centerx - 23,
+                           panel.bottom - 44, self.ship_colour())
+
+        note = self.text(
+            self.font_tiny,
+            "TURRET, HIVE, BOSS AND HEAVY SHOTS KEEP THEIR DISTINCT "
+            "COLORS AND SHAPES.", UI_DIM)
+        surface.blit(note, (WIDTH // 2 - note.get_width() // 2, 404))
+        note2 = self.text(
+            self.font_tiny,
+            "COLORBLIND BULLETS IS COSMETIC ONLY; HITBOXES AND DAMAGE "
+            "DO NOT CHANGE.", UI_DIM)
+        surface.blit(note2, (WIDTH // 2 - note2.get_width() // 2, 430))
 
     def draw_settings_screen(self, surface: pygame.Surface) -> None:
         """Accessibility and display options, persisted by main."""

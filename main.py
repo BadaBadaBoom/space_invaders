@@ -291,6 +291,8 @@ def main() -> int:
                         game.set_help_page(4)
                     elif event.key in (pygame.K_6, pygame.K_KP6):
                         game.set_help_page(5)
+                    elif event.key in (pygame.K_7, pygame.K_KP7):
+                        game.set_help_page(6)
                     continue
                 if game.state == "settings":
                     if event.key in (pygame.K_ESCAPE, pygame.K_F2,
