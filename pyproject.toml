@@ -1,0 +1,64 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "space-invaders-pygame"
+version = "0.5.0"
+description = "A procedural 1960s sci-fi Space Invaders clone in pygame"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "UNLICENSE" }
+authors = [{ name = "BadaBadaBoom" }]
+keywords = ["game", "pygame", "space-invaders", "arcade", "procedural"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: X11 Applications",
+  "Intended Audience :: End Users/Desktop",
+  "License :: Public Domain",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Games/Entertainment :: Arcade",
+]
+dependencies = [
+  "pygame-ce>=2.5",
+  "numpy>=1.24",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5"]
+
+[project.scripts]
+space-invaders = "main:main"
+
+[project.urls]
+Homepage = "https://github.com/BadaBadaBoom/space_invaders"
+Issues = "https://github.com/BadaBadaBoom/space_invaders/issues"
+
+[tool.setuptools]
+py-modules = [
+  "main",
+  "config",
+  "deps",
+  "assets",
+  "entities",
+  "modes",
+  "settings",
+  "profile",
+  "leaderboard",
+  "audio",
+  "workers",
+  "render",
+  "crt",
+  "news",
+  "game",
+  "selftest",
+  "covers",
+  "music",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"

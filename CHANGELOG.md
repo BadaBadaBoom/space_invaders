@@ -43,6 +43,7 @@
 ### Tooling and release hygiene
 - GitHub Actions headless selftest workflow (20 s and 90 s).
 - Checked-in invincible play-test/soak bot in `tools/playtest_bot.py`.
+- Installable `pyproject.toml` with a `space-invaders` console entry point.
 - README screenshots, roadmap and CI badge.
 - Public-domain release under The Unlicense.
 - Private vulnerability reporting guidance and `SECURITY.md`.

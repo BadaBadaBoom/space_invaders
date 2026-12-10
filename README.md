@@ -38,6 +38,7 @@ selftest.py    headless smoke tests and invariant checks
 tools/         checked-in play-test/soak bot
 covers.py      procedural 1960s paperback-cover painter
 music.py       genre composers / synthesizer
+pyproject.toml packaging metadata and space-invaders entry point
 ```
 
 Dependencies point one way:
@@ -109,6 +110,16 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python main.py
 ```
+
+Or install it as a package and use the console entry point:
+
+```bash
+python -m pip install .
+space-invaders
+```
+
+Build a wheel/sdist with `python -m build` (or `uv build`). The package includes
+all game modules and the `space-invaders` entry point.
 
 The music needs **numpy**; without it the game still runs, with sound effects
 and painted backdrops, but no soundtrack.

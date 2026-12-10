@@ -14,6 +14,7 @@ Status after the December 2026 feature pass.
 - Accessibility settings and persisted profile
 - Achievements and cosmetic ship palettes
 - Headless CI and checked-in play-test/soak bot
+- Installable package and `space-invaders` console entry point
 
 ## Next
 
@@ -43,7 +44,6 @@ Status after the December 2026 feature pass.
 - Optional boss-rush wave.
 
 ### 5. Distribution
-- `pyproject.toml` and pinned release dependencies.
 - PyInstaller/AppImage build for Linux.
 - Optional Windows build.
 - GitHub Release workflow with checksums and changelog.
