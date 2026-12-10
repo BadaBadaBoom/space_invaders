@@ -668,6 +668,33 @@ def _pulp_reference_earth() -> pygame.Surface | None:
 
 
 def _earth_background() -> pygame.Surface:
+    # The end card uses one of the game's own painted paperback covers,
+    # cropped above the baked-in book title.
+    try:
+        from deps import covers as cover_painter
+    except Exception:  # noqa: BLE001 - fall back to the procedural sky
+        cover_painter = None
+    if cover_painter is not None:
+        cover = cover_painter.make_cover(
+            random.Random(6), OUT_W, OUT_H).copy()
+        cover.set_alpha(255)
+        crop = cover.subsurface((284, 0, 1352, 760)).copy()
+        bg = pygame.transform.smoothscale(crop, (OUT_W, OUT_H))
+        grade = pygame.Surface((OUT_W, OUT_H), pygame.SRCALPHA)
+        for y in range(OUT_H):
+            t = y / max(1, OUT_H - 1)
+            alpha = int(34 + 48 * t)
+            pygame.draw.line(grade, (4, 6, 12, alpha), (0, y),
+                             (OUT_W, y))
+        bg.blit(grade, (0, 0))
+        vignette = pygame.Surface((OUT_W, OUT_H), pygame.SRCALPHA)
+        for inset in range(100):
+            alpha = int(1.1 * (100 - inset))
+            pygame.draw.rect(vignette, (0, 0, 0, alpha),
+                             (inset, inset, OUT_W - inset * 2,
+                              OUT_H - inset * 2), 1)
+        bg.blit(vignette, (0, 0))
+        return bg
     reference = _pulp_reference_earth()
     if reference is not None:
         return reference
