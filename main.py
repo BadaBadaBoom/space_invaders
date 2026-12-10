@@ -56,6 +56,7 @@ from config import (
     MUSIC_DUCK_PAUSED,
     MUSIC_DUCK_SCORES,
     RIGHT_WALL,
+    SHIP_PALETTE_LABELS,
     UI_DIM,
     WIDTH,
 )
@@ -64,6 +65,7 @@ from deps import metal
 from game import Game
 from modes import MODE_LABELS, MODES
 from news import NewsFeed
+from profile import load_profile, record_run, save_profile
 from selftest import selftest
 from settings import load_settings, save_settings
 
@@ -140,13 +142,17 @@ def main() -> int:
     if args.music_volume != DEFAULT_VOLUME:
         settings["music_volume"] = max(0.0, min(1.0, args.music_volume))
         settings["music_muted"] = False
+    profile = load_profile()
+    settings["unlocked_palettes"] = list(profile["unlocked_palettes"])
+    if settings["palette"] not in settings["unlocked_palettes"]:
+        settings["palette"] = "classic"
     pygame.mixer.pre_init(44100, -16, 2, 512)
     pygame.init()
     pygame.display.set_caption("Space Invaders")
     screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.RESIZABLE)
     clock = pygame.time.Clock()
 
-    game = Game(mode=args.mode, settings=settings)
+    game = Game(mode=args.mode, settings=settings, profile=profile)
     crt = CrtOverlay((WIDTH, HEIGHT), preset=settings["crt_preset"],
                      intensity=settings["crt_intensity"])
     # The top HUD strip is capped at medium even when high is selected, so
@@ -169,6 +175,7 @@ def main() -> int:
     fullscreen = False
     running = True
     story_assigned = False
+    profile_recorded = False
     volume_hint: tuple[str, int] | None = None
     crt_hint: tuple[str, int] | None = None
     mode_hint: tuple[str, int] | None = None
@@ -277,6 +284,8 @@ def main() -> int:
                         game.set_help_page(3)
                     elif event.key in (pygame.K_5, pygame.K_KP5):
                         game.set_help_page(4)
+                    elif event.key in (pygame.K_6, pygame.K_KP6):
+                        game.set_help_page(5)
                     continue
                 if game.state == "settings":
                     if event.key in (pygame.K_ESCAPE, pygame.K_F2,
@@ -349,6 +358,7 @@ def main() -> int:
                 elif event.key == pygame.K_RETURN and game.state in ("title", "gameover"):
                     game.start()
                     story_assigned = False
+                    profile_recorded = False
                     news_feed.clear_browse()
                     music_player.set_work_allowed(False)
                     music_player.request(game.music_genre,
@@ -436,6 +446,29 @@ def main() -> int:
         if game.state in ("playing", "gameover"):
             # Keep the death burst animating under the fading game-over card.
             game.update_effects(dt)
+
+        if game.state == "gameover" and not profile_recorded:
+            profile_recorded = True
+            new_palettes, new_achievements = record_run(profile, game)
+            save_profile(profile)
+            game.profile = profile
+            settings["unlocked_palettes"] = list(profile["unlocked_palettes"])
+            game.settings["unlocked_palettes"] = list(
+                profile["unlocked_palettes"])
+            if settings["palette"] not in settings["unlocked_palettes"]:
+                settings["palette"] = "classic"
+                game.settings["palette"] = "classic"
+            notices = []
+            if new_palettes:
+                notices.append("PALETTE " + "+".join(
+                    SHIP_PALETTE_LABELS.get(p, p.upper())
+                    for p in new_palettes))
+            if new_achievements:
+                notices.append(f"{len(new_achievements)} ACHIEVEMENT"
+                               f"{'S' if len(new_achievements) != 1 else ''}")
+            if notices:
+                mode_hint = ("PROFILE: " + " / ".join(notices),
+                             pygame.time.get_ticks() + 5000)
 
         # Duck the soundtrack outside active play and bring it back on resume.
         game.music_enabled = music_player.enabled

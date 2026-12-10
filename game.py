@@ -116,7 +116,6 @@ from config import (
     MUTATOR_START_WAVE,
     PINCER_GAP,
     PLAYER_BULLET_SPEED,
-    PLAYER_COLOR,
     PLAYER_FIRE_COOLDOWN,
     PLAYER_H,
     PLAYER_SPEED,
@@ -135,6 +134,7 @@ from config import (
     ROW_POINTS,
     ROWS,
     RECORD_BANNER_TIME,
+    SHIP_PALETTES,
     SHAKE_BOSS_MODULE,
     SHAKE_BOSS_RAGE,
     SHAKE_DRIFTER,
@@ -265,7 +265,8 @@ class Game(RenderMixin):
                  leaderboard: Leaderboard | None = None,
                  mode: str = "standard",
                  daily_key: str | None = None,
-                 settings: dict | None = None) -> None:
+                 settings: dict | None = None,
+                 profile: dict | None = None) -> None:
         self.rng = random.Random(seed)
         self.font_big = load_font(54, bold=True)
         self.font_mid = load_font(28)
@@ -331,6 +332,7 @@ class Game(RenderMixin):
         self.settings = dict(DEFAULT_SETTINGS)
         if settings:
             self.settings.update(settings)
+        self.profile = dict(profile or {})
         self.settings_dirty = False
         self.settings_index = 0
         self.settings_return_state = "title"
@@ -373,6 +375,8 @@ class Game(RenderMixin):
         self.shots_fired = 0
         self.shots_hit = 0
         self.avatars_killed = 0
+        self.bosses_killed = 0
+        self.modules_destroyed = 0
         self.bunker_cells_shot = 0   # bunker cells wrecked by your bullets
         self.bunker_cells_total = 0  # cells deployed across all waves this run
         self.last_rank: int | None = None
@@ -1260,6 +1264,7 @@ class Game(RenderMixin):
         if module.hp > 0:
             return
         module.alive = False
+        self.modules_destroyed += 1
         colour = BOSS_MODULE_COLORS[module.kind]
         self.score += module.points
         self.spawn_popup(rect.centerx, rect.y - 4,
@@ -1308,6 +1313,7 @@ class Game(RenderMixin):
             return
         self.boss = None
         self.boss_flash = 0.0
+        self.bosses_killed += 1
         self.alien_bullets.clear()
         # The boss's summoned kamikazes die with it, and the bunkers return
         # for the victory beat whether they were phased out or not.
@@ -2064,7 +2070,8 @@ class Game(RenderMixin):
     def spawn_ship_burst(self, x: float, y: float) -> None:
         """A compact green-white explosion plus the red edge pulse."""
         self.hurt_flash = HURT_FLASH_TIME
-        palette = (PLAYER_COLOR, (220, 255, 235), (255, 190, 120))
+        ship = self.ship_colour()
+        palette = (ship, (220, 255, 235), (255, 190, 120))
         for _ in range(18):
             angle = self.rng.uniform(0.0, math.tau)
             speed = self.rng.uniform(40.0, 230.0)
@@ -2074,9 +2081,9 @@ class Game(RenderMixin):
                 life, life, self.rng.choice(palette),
                 self.rng.choice((2, 3, 3, 4)),
             ])
-        self.rings.append([x, y, 7.0, 0.36, PLAYER_COLOR])
+        self.rings.append([x, y, 7.0, 0.36, ship])
         self.flashes.append([x, y, 0.12, 0.12, (255, 255, 255), 26.0])
-        self.flashes.append([x, y, 0.24, 0.24, PLAYER_COLOR, 18.0])
+        self.flashes.append([x, y, 0.24, 0.24, ship, 18.0])
 
     def game_over(self) -> None:
         if self.state == "playing" and not self.invincible:
@@ -2255,6 +2262,15 @@ class Game(RenderMixin):
             self.settings["shake"] = SHAKE_STEPS[index]
         elif key in ("flashes", "colorblind"):
             self.settings[key] = not bool(self.settings[key])
+        elif key == "palette":
+            options = [p for p in (self.settings.get("unlocked_palettes")
+                                   or ["classic"]) if p in SHIP_PALETTES]
+            if not options:
+                options = ["classic"]
+            current = self.settings.get("palette", "classic")
+            index = options.index(current) if current in options else 0
+            self.settings["palette"] = options[
+                (index + delta) % len(options)]
         elif key == "crt_preset":
             current = str(self.settings["crt_preset"])
             index = (CRT_PRESETS.index(current)

@@ -75,6 +75,8 @@ from config import (
     SCORES_DIM,
     SHIELD_TOP_COLOR,
     SHIELDER_COLOR,
+    SHIP_PALETTE_LABELS,
+    SHIP_PALETTES,
     SHAKE_BANNER,
     SHAKE_DECAY,
     SHAKE_MAX,
@@ -93,6 +95,7 @@ from config import (
 )
 from entities import Alien
 from modes import MODE_LABELS
+from profile import ACHIEVEMENTS
 from settings import CRT_PRESETS, SETTINGS_ITEMS, SETTINGS_LABELS
 
 _ELLIPSIS = "…"
@@ -205,6 +208,11 @@ class RenderMixin:
                 cache.clear()
             cache[key] = surface
         return surface
+
+    def ship_colour(self) -> tuple[int, int, int]:
+        """The selected cosmetic ship palette colour."""
+        palette = str(getattr(self, "settings", {}).get("palette", "classic"))
+        return SHIP_PALETTES.get(palette, PLAYER_COLOR)
 
     def _shade(self, alpha: int) -> pygame.Surface:
         """A full-screen dimming layer, built once per alpha level."""
@@ -1126,12 +1134,14 @@ class RenderMixin:
             return
         lean = p.move_dir * (4 if p.dash_time > 0 else 3)
         recoil = 1 if p.muzzle > MUZZLE_FLASH_TIME * 0.5 else 0
+        ship = self.ship_colour()
         if p.dash_time > 0 and p.dash_dir:
             # Warp trail behind the burst.
-            for step, ghost in ((1, (86, 170, 124)), (2, (44, 92, 68))):
+            for step, scale in ((1, 0.55), (2, 0.30)):
+                ghost = tuple(int(c * scale) for c in ship)
                 self.draw_ship(surface, x - p.dash_dir * step * 18, y,
                                ghost, lean)
-        self.draw_ship(surface, x, y + recoil, PLAYER_COLOR, lean)
+        self.draw_ship(surface, x, y + recoil, ship, lean)
         if p.muzzle > 0:
             self.draw_muzzle_flash(surface, x, y + recoil, lean)
         if getattr(self, "invincible", False):
@@ -1272,13 +1282,14 @@ class RenderMixin:
             filled = int(math.ceil(charge * 4))
             ready = charge >= 1.0
             pulse = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() / 190.0)
+            ship = self.ship_colour()
             for i in range(4):
                 x0 = 92 + i * 7
                 if i < filled:
-                    shade = PLAYER_COLOR
+                    shade = ship
                     if ready:
                         shade = tuple(int(c * (0.78 + 0.22 * pulse))
-                                      for c in PLAYER_COLOR)
+                                      for c in ship)
                 else:
                     shade = (44, 50, 78)
                 pygame.draw.polygon(surface, shade,
@@ -1304,10 +1315,11 @@ class RenderMixin:
             pygame.draw.rect(surface, chain_colour, fill)
 
         # lives as tiny ships, right-aligned
+        ship = self.ship_colour()
         for i in range(max(0, self.lives)):
             x = RIGHT_WALL - 26 * (i + 1)
-            pygame.draw.rect(surface, PLAYER_COLOR, (x, 28, 20, 4), border_radius=2)
-            pygame.draw.rect(surface, PLAYER_COLOR, (x + 4, 24, 12, 4), border_radius=2)
+            pygame.draw.rect(surface, ship, (x, 28, 20, 4), border_radius=2)
+            pygame.draw.rect(surface, ship, (x + 4, 24, 12, 4), border_radius=2)
         # The slot that was just lost flashes red for a beat.
         if self.hurt_flash > 0 and int(self.hurt_flash * 24) % 2 == 0:
             x = RIGHT_WALL - 26 * (max(0, self.lives) + 1)
@@ -1603,6 +1615,7 @@ class RenderMixin:
             "WAVE SCRIPTS & MUTATORS",
             "CAPITAL SHIPS & MODULES",
             "CHAINS, MEDALS, GRADES & MODES",
+            "ACHIEVEMENTS & COSMETICS",
         )
         subtitle = self.text(self.font_tiny, subtitles[page], UI_DIM)
         surface.blit(subtitle, (WIDTH // 2 - subtitle.get_width() // 2, 91))
@@ -1621,12 +1634,14 @@ class RenderMixin:
             self._draw_help_waves(surface, accent)
         elif page == 3:
             self._draw_help_bosses(surface, accent)
-        else:
+        elif page == 4:
             self._draw_help_scoring(surface, accent)
+        else:
+            self._draw_help_profile(surface, accent)
 
         hint = self.text(
             self.font_tiny,
-            "LEFT/RIGHT OR 1-5  PAGE      H / ESC  BACK", accent)
+            "LEFT/RIGHT OR 1-6  PAGE      H / ESC  BACK", accent)
         surface.blit(hint, (WIDTH // 2 - hint.get_width() // 2, 530))
 
     def _draw_help_controls(self, surface: pygame.Surface, header) -> None:
@@ -1833,6 +1848,76 @@ class RenderMixin:
             UI_DIM)
         surface.blit(note2, (WIDTH // 2 - note2.get_width() // 2, 478))
 
+    def _draw_help_profile(self, surface: pygame.Surface, header) -> None:
+        profile = getattr(self, "profile", {}) or {}
+        runs = int(profile.get("runs", 0))
+        best = int(profile.get("best_score", 0))
+        wave = int(profile.get("best_wave", 0))
+        bosses = int(profile.get("bosses_killed", 0))
+        modules = int(profile.get("modules_destroyed", 0))
+        gold = int(profile.get("gold_medals", 0))
+        silver = int(profile.get("silver_medals", 0))
+        bronze = int(profile.get("bronze_medals", 0))
+        stats = self.text(
+            self.font_tiny,
+            f"RUNS {runs}    BEST {best}    WAVE {wave}    "
+            f"BOSSES {bosses}    MODULES {modules}", UI_COLOR)
+        surface.blit(stats, (60, 124))
+        medals = self.text(
+            self.font_tiny,
+            f"MEDALS  G {gold}   S {silver}   B {bronze}",
+            (255, 220, 120))
+        surface.blit(medals, (60, 146))
+
+        surface.blit(self.text(self.font_tiny, "ACHIEVEMENTS", header),
+                     (60, 180))
+        earned = set(profile.get("achievements", []))
+        half = (len(ACHIEVEMENTS) + 1) // 2
+        for i, (achievement_id, label, description, _predicate) in enumerate(
+                ACHIEVEMENTS):
+            column = 0 if i < half else 1
+            row = i if column == 0 else i - half
+            x = 60 if column == 0 else 410
+            y = 210 + row * 32
+            done = achievement_id in earned
+            colour = (150, 255, 195) if done else UI_DIM
+            pygame.draw.rect(surface, (28, 34, 50), (x, y, 11, 11),
+                             border_radius=2)
+            if done:
+                pygame.draw.line(surface, colour, (x + 2, y + 6),
+                                 (x + 5, y + 9), 2)
+                pygame.draw.line(surface, colour, (x + 5, y + 9),
+                                 (x + 10, y + 2), 2)
+            surface.blit(self.text(self.font_tiny, label, colour),
+                         (x + 18, y - 2))
+            surface.blit(self.text(self.font_tiny, description, UI_DIM),
+                         (x + 18, y + 12))
+
+        surface.blit(self.text(self.font_tiny, "SHIP PALETTES", header),
+                     (60, 386))
+        unlocked = set(profile.get("unlocked_palettes", ["classic"]))
+        for i, palette in enumerate(SHIP_PALETTES):
+            x = 60 + i * 150
+            label = SHIP_PALETTE_LABELS[palette]
+            colour = SHIP_PALETTES[palette]
+            available = palette in unlocked
+            swatch = colour if available else (50, 54, 70)
+            pygame.draw.rect(surface, swatch, (x, 410, 14, 14),
+                             border_radius=3)
+            text_colour = (255, 230, 140) if available else UI_DIM
+            surface.blit(self.text(self.font_tiny, label, text_colour),
+                         (x + 22, 408))
+        note = self.text(
+            self.font_tiny,
+            "ICE: 5 GOLD MEDALS    SOLAR: S RANK    VIOLET: 3 CAPITALS",
+            UI_DIM)
+        surface.blit(note, (WIDTH // 2 - note.get_width() // 2, 446))
+        note2 = self.text(
+            self.font_tiny,
+            "SELECT AN UNLOCKED PALETTE IN F2 SETTINGS. COSMETIC ONLY.",
+            (255, 220, 120))
+        surface.blit(note2, (WIDTH // 2 - note2.get_width() // 2, 472))
+
     def draw_settings_screen(self, surface: pygame.Surface) -> None:
         """Accessibility and display options, persisted by main."""
         band = getattr(self, "_settings_header_band", None)
@@ -1862,6 +1947,8 @@ class RenderMixin:
             "flashes": "ON" if self.settings.get("flashes", True) else "OFF",
             "colorblind": ("ON" if self.settings.get("colorblind", False)
                            else "OFF"),
+            "palette": SHIP_PALETTE_LABELS.get(
+                str(self.settings.get("palette", "classic")), "CLASSIC"),
             "crt_preset": str(self.settings.get("crt_preset", "medium")).upper(),
             "crt_intensity": (
                 f"{round(float(self.settings.get('crt_intensity', 1.0)) * 100)}%"),

@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 
+from config import SHIP_PALETTES
+
 SETTINGS_FILE = Path(os.environ.get(
     "SPACE_INVADERS_SETTINGS",
     Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
@@ -20,6 +22,7 @@ DEFAULT_SETTINGS = {
     "shake": 1.0,
     "flashes": True,
     "colorblind": False,
+    "palette": "classic",
 }
 CRT_PRESETS = ("off", "low", "medium", "high")
 SHAKE_STEPS = (0.0, 0.25, 0.5, 0.75, 1.0)
@@ -27,6 +30,7 @@ SETTINGS_ITEMS = (
     "shake",
     "flashes",
     "colorblind",
+    "palette",
     "crt_preset",
     "crt_intensity",
     "back",
@@ -35,6 +39,7 @@ SETTINGS_LABELS = {
     "shake": "SCREEN SHAKE",
     "flashes": "FLASH EFFECTS",
     "colorblind": "COLORBLIND BULLETS",
+    "palette": "SHIP PALETTE",
     "crt_preset": "CRT FILTER",
     "crt_intensity": "CRT INTENSITY",
     "back": "BACK",
@@ -74,6 +79,9 @@ def load_settings(path: Path | None = None) -> dict:
     out["shake"] = _clamp(raw.get("shake"), 0.0, 1.0, out["shake"])
     out["flashes"] = _bool(raw.get("flashes"), out["flashes"])
     out["colorblind"] = _bool(raw.get("colorblind"), out["colorblind"])
+    palette = str(raw.get("palette", out["palette"]))
+    out["palette"] = (palette if palette in SHIP_PALETTES
+                      else out["palette"])
     return out
 
 

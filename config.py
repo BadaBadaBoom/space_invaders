@@ -15,6 +15,18 @@ HUD_CRT_HEIGHT = 64          # top HUD strip is capped at medium while playing
 BG_TOP = (8, 10, 26)
 BG_BOTTOM = (18, 12, 34)
 PLAYER_COLOR = (120, 255, 180)
+SHIP_PALETTES = {
+    "classic": PLAYER_COLOR,
+    "ice": (140, 230, 255),
+    "solar": (255, 210, 110),
+    "violet": (230, 150, 255),
+}
+SHIP_PALETTE_LABELS = {
+    "classic": "CLASSIC",
+    "ice": "ICE",
+    "solar": "SOLAR",
+    "violet": "VIOLET",
+}
 PLAYER_BULLET_COLOR = (240, 255, 200)
 ALIEN_BULLET_COLOR = (255, 120, 140)
 UI_COLOR = (200, 210, 255)
@@ -142,7 +154,8 @@ RECORD_BANNER_TIME = 3.0
 RECORD_BANNER_SCROLL = 190.0     # px/s of horizontal marquee travel
 
 # Help / field guide pages, in order.
-HELP_PAGES = ("CONTROLS", "ENEMIES", "WAVES", "BOSSES", "SCORING")
+HELP_PAGES = ("CONTROLS", "ENEMIES", "WAVES", "BOSSES", "SCORING",
+              "PROFILE")
 
 # Flow beats: a short wave card freezes play between waves, while the
 # game-over shade and the red hurt vignette fade in/out instead of popping.

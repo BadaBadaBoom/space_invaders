@@ -18,6 +18,7 @@ entities.py    bullets, aliens, player, bunkers, avatar hazards, UFO, capsules,
                the wave boss
 modes.py       Standard / Daily / Classic rules and stable daily seeds
 settings.py    persisted accessibility, audio and CRT options
+profile.py     local achievements, milestones and ship palettes
 leaderboard.py persistent per-mode top-100 boards
 audio.py       MusicPlayer worker thread and mixer channels
 workers.py     background-thread priority helper
@@ -113,7 +114,7 @@ and painted backdrops, but no soundtrack.
 | `Space` | Fire (max 3 shots on screen) |
 | `P` | Pause / resume (the pause screen summarises the run) |
 | `I` | Toggle invincible test mode; it survives run restarts until turned off |
-| `H` | Help / field guide: controls, power-ups, enemies, waves, bosses and scoring |
+| `H` | Help / field guide: controls, power-ups, enemies, waves, bosses, scoring and profile |
 | `F2` | Settings: screen shake, flash effects, colorblind bullets, CRT |
 | `L` | High-score leaderboard (up/down, `PageUp`/`PageDown` or the mouse wheel to scroll) |
 | `1` / `2` / `3` | Title/game over: select Standard / Daily / Classic mode |
@@ -173,6 +174,7 @@ Press **F2** for the settings card:
 | `SCREEN SHAKE` | 0–100% shake strength; 0 disables the camera jolt |
 | `FLASH EFFECTS` | Turns off the white impact flashes |
 | `COLORBLIND BULLETS` | Yellow player shots and blue ordinary enemy shots |
+| `SHIP PALETTE` | Cycles unlocked cosmetic ship colours |
 | `CRT FILTER` | Off / low / medium / high |
 | `CRT INTENSITY` | 0–100% strength |
 
@@ -187,6 +189,41 @@ and mute are also remembered when changed with `M` or `↑` / `↓`. Bad or
 partial settings files fall back per field rather than crashing. The settings
 card can be opened from the title, play, pause, game over and score screens;
 the fight freezes while it is open.
+
+## Profile, achievements and cosmetics
+
+A local profile records totals across runs:
+
+```
+~/.local/share/space_invaders/profile.json
+```
+
+It tracks best score/wave, bosses and modules destroyed, medal totals, S ranks,
+and Daily/Classic run counts. The **PROFILE** page of the field guide shows the
+current totals and which of ten milestones are complete:
+
+- First run
+- Reach wave 10 / 20
+- Destroy 1 / 5 capital ships
+- Destroy 10 boss modules
+- Earn a gold medal
+- Earn an S grade
+- Finish a Daily run
+- Finish a Classic run
+
+Profile progress unlocks cosmetic ship palettes only:
+
+| Palette | Unlock |
+| --- | --- |
+| `CLASSIC` | available immediately |
+| `ICE` | earn 5 gold wave medals |
+| `SOLAR` | earn an S run grade |
+| `VIOLET` | destroy 3 capital ships |
+
+Choose an unlocked palette in **F2** settings. It recolours the ship, HUD lives,
+dash chevrons, death burst and warp trail. Nothing about hitboxes, damage,
+scoring or progression changes. Override the profile path with
+`SPACE_INVADERS_PROFILE=/path/to/profile.json`.
 
 ## The soundtrack
 
@@ -618,7 +655,7 @@ present loop roughly halved, with the draw pass about twice as fast.
 - Game over when you run out of lives **or** the formation reaches the landing line
 - Title, pause, and game-over screens: an attract-mode fleet and saucer
   behind the title, a pause card with score/wave/lives/accuracy, and a
-  game-over card that fades in over the death beat; a five-page field guide on
+  game-over card that fades in over the death beat; a six-page field guide on
   **H** covering controls, power-ups, enemies, waves, bosses and scoring; a
   persisted accessibility/settings card on **F2**; a starfield plus a fresh
   1960s cover backdrop each wave, crossfaded in; particle debris; procedural
@@ -782,8 +819,9 @@ music genre without repeats, that the leaderboard keeps 100 sorted entries per
 mode, migrates old lists, isolates Standard/Daily/Classic, reloads correctly
 and records each run once, that daily seeds are stable, that Classic disables
 bosses, scripts, mutators, drifters, capsules, dash and chains, that the help
-guide paints all five pages, that settings round-trip, clamp bad values and
-scale screen shake, that shooting statistics follow
+guide paints all six pages, that settings round-trip, clamp bad values and
+scale screen shake, that profile totals unlock achievements and cosmetic
+palettes without duplication, that shooting statistics follow
 the accuracy/bunker rules above, that the record marquee fires and expires, and
 that the synth is audible, deterministic per seed, and distinct across
 genres. Useful in CI without a display.

@@ -124,9 +124,11 @@ from entities import Alien, Bullet, Drifter, Mine, PowerUp, Shield, Ufo
 from game import Game
 from leaderboard import Leaderboard, _score_order
 from modes import MODE_LABELS, MODES, daily_seed, today_key
+from profile import (DEFAULT_PROFILE, load_profile, record_run, save_profile)
 from render import alien_look
 from settings import (DEFAULT_SETTINGS, SETTINGS_ITEMS, load_settings,
                       save_settings)
+from config import SHIP_PALETTES
 
 
 def selftest(seconds: float) -> int:
@@ -152,6 +154,7 @@ def selftest(seconds: float) -> int:
     check_invincible()
     check_help()
     check_settings()
+    check_profile()
     check_render_caches()
     check_feel()
     check_leaderboard_landing()
@@ -821,6 +824,81 @@ def check_settings() -> None:
             game.draw(game.canvas)
             game.close_settings()
             assert game.state == state, f"settings did not return to {state}"
+
+
+def check_profile() -> None:
+    """Profile totals unlock achievements and cosmetic palettes."""
+    import tempfile
+
+    class Run:
+        score = 42000
+        wave = 12
+        mode = "classic"
+        bosses_killed = 3
+        modules_destroyed = 10
+        gold_medals = 5
+        silver_medals = 2
+        bronze_medals = 1
+
+        @staticmethod
+        def run_grade() -> str:
+            return "S"
+
+    with tempfile.TemporaryDirectory(prefix="si_profile_") as tmp:
+        path = Path(tmp) / "profile.json"
+        profile = load_profile(path)
+        assert profile["runs"] == 0
+        assert profile["unlocked_palettes"] == ["classic"]
+        new_palettes, new_achievements = record_run(profile, Run())
+        assert set(new_palettes) == {"ice", "solar", "violet"}
+        assert profile["runs"] == 1
+        assert profile["best_score"] == 42000
+        assert profile["best_wave"] == 12
+        assert profile["classic_runs"] == 1
+        assert {"first_run", "wave10", "boss1", "module10",
+                "gold1", "srank", "classic1"}.issubset(
+                    set(profile["achievements"]))
+        save_profile(profile, path)
+        loaded = load_profile(path)
+        assert loaded["unlocked_palettes"] == profile["unlocked_palettes"]
+        assert loaded["achievements"] == profile["achievements"]
+
+        # Replaying without new milestones does not duplicate unlocks.
+        class QuietRun:
+            score = 10
+            wave = 1
+            mode = "standard"
+            bosses_killed = 0
+            modules_destroyed = 0
+            gold_medals = 0
+            silver_medals = 0
+            bronze_medals = 0
+
+            @staticmethod
+            def run_grade() -> str:
+                return "C"
+
+        new_palettes, new_achievements = record_run(loaded, QuietRun())
+        assert new_palettes == [] and new_achievements == []
+        assert loaded["runs"] == 2
+
+        game = Game(settings={"palette": "ice",
+                              "unlocked_palettes": ["classic", "ice"]})
+        assert game.ship_colour() == SHIP_PALETTES["ice"]
+        game.open_settings()
+        game.settings_index = SETTINGS_ITEMS.index("palette")
+        game.adjust_setting(1)
+        assert game.settings["palette"] == "classic"
+        game.adjust_setting(-1)
+        assert game.settings["palette"] == "ice"
+        game.draw(game.canvas)
+        game.close_settings()
+
+        game.profile = loaded
+        game.toggle_help()
+        game.set_help_page(5)
+        game.draw(game.canvas)
+        assert game.help_page == 5
 
 
 def check_render_caches() -> None:
