@@ -28,6 +28,8 @@ from config import (
     BOMBER_WARN_TIME,
     CHAIN_MAX_MULTIPLIER,
     COLS,
+    COLORBLIND_ALIEN_BULLET,
+    COLORBLIND_PLAYER_BULLET,
     COMBO_WINDOW,
     COMMANDER_COLOR,
     COVER_FADE_TIME,
@@ -42,6 +44,7 @@ from config import (
     FLOOR_Y,
     GAMEOVER_FADE,
     HEIGHT,
+    HELP_PAGES,
     HIVE_BULLET_COLOR,
     HIVE_COLOR,
     HIVE_DARK,
@@ -90,6 +93,7 @@ from config import (
 )
 from entities import Alien
 from modes import MODE_LABELS
+from settings import CRT_PRESETS, SETTINGS_ITEMS, SETTINGS_LABELS
 
 _ELLIPSIS = "…"
 
@@ -261,6 +265,9 @@ class RenderMixin:
 
     def add_shake(self, strength: float) -> None:
         """Kick the screen; overlapping shakes stack up to SHAKE_MAX pixels."""
+        strength *= float(getattr(self, "settings", {}).get("shake", 1.0))
+        if strength <= 0:
+            return
         self.shake_energy = min(SHAKE_MAX, self.shake_energy + strength)
         # Restart the wave so the kick lands at full displacement this frame
         # instead of starting wherever the previous one happened to be.
@@ -995,9 +1002,12 @@ class RenderMixin:
 
     def draw_bullets(self, surface: pygame.Surface) -> None:
         glow = self._bullet_glow()
+        colorblind = bool(getattr(self, "settings", {}).get("colorblind", False))
+        player_bullet = (COLORBLIND_PLAYER_BULLET if colorblind
+                         else PLAYER_BULLET_COLOR)
         for b in self.player_bullets:
             r = b.rect()
-            pygame.draw.rect(surface, PLAYER_BULLET_COLOR, r, border_radius=2)
+            pygame.draw.rect(surface, player_bullet, r, border_radius=2)
             surface.blit(glow, (r.x - 4, r.y - 4))
         for b in self.alien_bullets:
             r = b.rect()
@@ -1014,7 +1024,8 @@ class RenderMixin:
             elif b.kind == "turret":
                 colour = TURRET_BULLET_COLOR
             else:
-                colour = ALIEN_BULLET_COLOR
+                colour = (COLORBLIND_ALIEN_BULLET if colorblind
+                          else ALIEN_BULLET_COLOR)
             pygame.draw.rect(surface, colour, r, border_radius=3)
 
     def _powerup_sprite(self, kind: str,
@@ -1140,15 +1151,17 @@ class RenderMixin:
                          border_radius=7)
 
     def draw_debris(self, surface: pygame.Surface) -> None:
-        for flash in self.flashes:
-            fade = max(0.0, min(1.0, flash[2] / flash[3]))
-            glow = fade ** 0.6
-            colour = (int(flash[4][0] * glow), int(flash[4][1] * glow),
-                      int(flash[4][2] * glow))
-            radius = int(flash[5] * fade)
-            if radius > 0:
-                pygame.draw.circle(surface, colour,
-                                   (int(flash[0]), int(flash[1])), radius)
+        if getattr(self, "settings", {}).get("flashes", True):
+            for flash in self.flashes:
+                fade = max(0.0, min(1.0, flash[2] / flash[3]))
+                glow = fade ** 0.6
+                colour = (int(flash[4][0] * glow), int(flash[4][1] * glow),
+                          int(flash[4][2] * glow))
+                radius = int(flash[5] * fade)
+                if radius > 0:
+                    pygame.draw.circle(surface, colour,
+                                       (int(flash[0]), int(flash[1])),
+                                       radius)
         for d in self.debris:
             fade = max(0.0, min(1.0, d[4] / d[5]))
             colour = (int(d[6][0] * fade), int(d[6][1] * fade),
@@ -1496,7 +1509,8 @@ class RenderMixin:
                 mode += f"  {self.daily_key}"
             mode_line = self.text(
                 self.font_tiny,
-                f"MODE: {mode}    [1] STANDARD   [2] DAILY   [3] CLASSIC",
+                f"MODE: {mode}    [1] STANDARD   [2] DAILY   "
+                f"[3] CLASSIC    F2 SETTINGS",
                 (255, 220, 120))
             surface.blit(mode_line,
                          (WIDTH // 2 - mode_line.get_width() // 2, 246))
@@ -1531,6 +1545,8 @@ class RenderMixin:
             self.draw_pause_screen(surface)
         elif self.state == "help":
             self.draw_help_screen(surface)
+        elif self.state == "settings":
+            self.draw_settings_screen(surface)
 
     def _powerup_icon(self, kind: str) -> pygame.Surface:
         """A large capsule illustration for the help card."""
@@ -1553,18 +1569,67 @@ class RenderMixin:
         return icon
 
     def draw_help_screen(self, surface: pygame.Surface) -> None:
-        """Every command plus a labelled illustration of each power-up."""
+        """Tabbed field guide: controls, enemies, waves, bosses and scoring."""
+        page = getattr(self, "help_page", 0) % len(HELP_PAGES)
+        # The guide sits over a frozen fight; cover the top of the playfield so
+        # aliens and the HUD do not show through behind the tabs.
+        header = getattr(self, "_help_header_band", None)
+        if header is None:
+            header = pygame.Surface((WIDTH, 112), pygame.SRCALPHA)
+            header.fill((7, 9, 22, 236))
+            self._help_header_band = header
+        surface.blit(header, (0, 0))
         title = self.text(self.font_big, "HELP", (255, 240, 190))
-        surface.blit(title, (WIDTH // 2 - title.get_width() // 2, 18))
-        subtitle = self.text(self.font_small, "CONTROLS & POWERUPS", UI_DIM)
-        surface.blit(subtitle, (WIDTH // 2 - subtitle.get_width() // 2, 82))
+        surface.blit(title, (WIDTH // 2 - title.get_width() // 2, 4))
+
+        widths = [self.font_tiny.size(f"{i + 1} {name}")[0]
+                  for i, name in enumerate(HELP_PAGES)]
+        gap = 18
+        total = sum(widths) + gap * (len(HELP_PAGES) - 1)
+        x = (WIDTH - total) // 2
+        for i, (name, width) in enumerate(zip(HELP_PAGES, widths)):
+            active = i == page
+            colour = (255, 220, 120) if active else UI_DIM
+            label = self.text(self.font_tiny, f"{i + 1} {name}", colour)
+            surface.blit(label, (x, 68))
+            if active:
+                pygame.draw.line(surface, (255, 220, 120),
+                                 (x, 86), (x + width, 86), 2)
+            x += width + gap
+
+        subtitles = (
+            "CONTROLS & POWERUPS",
+            "ENEMY ARCHETYPES",
+            "WAVE SCRIPTS & MUTATORS",
+            "CAPITAL SHIPS & MODULES",
+            "CHAINS, MEDALS, GRADES & MODES",
+        )
+        subtitle = self.text(self.font_tiny, subtitles[page], UI_DIM)
+        surface.blit(subtitle, (WIDTH // 2 - subtitle.get_width() // 2, 91))
 
         panel = pygame.Rect(36, 112, 728, 400)
         pygame.draw.rect(surface, (10, 13, 30), panel, border_radius=10)
         pygame.draw.rect(surface, (70, 80, 130), panel, width=1,
                          border_radius=10)
 
-        header = (255, 220, 120)
+        accent = (255, 220, 120)
+        if page == 0:
+            self._draw_help_controls(surface, accent)
+        elif page == 1:
+            self._draw_help_enemies(surface, accent)
+        elif page == 2:
+            self._draw_help_waves(surface, accent)
+        elif page == 3:
+            self._draw_help_bosses(surface, accent)
+        else:
+            self._draw_help_scoring(surface, accent)
+
+        hint = self.text(
+            self.font_tiny,
+            "LEFT/RIGHT OR 1-5  PAGE      H / ESC  BACK", accent)
+        surface.blit(hint, (WIDTH // 2 - hint.get_width() // 2, 530))
+
+    def _draw_help_controls(self, surface: pygame.Surface, header) -> None:
         left_head = self.text(self.font_tiny, "CONTROLS", header)
         surface.blit(left_head, (60, 122))
         right_head = self.text(self.font_tiny, "POWERUPS", header)
@@ -1576,10 +1641,9 @@ class RenderMixin:
             ("DASH", "DOUBLE-TAP LEFT / RIGHT"),
             ("PAUSE", "P"),
             ("INVINCIBLE", "I  (TESTING)"),
-            ("HELP", "H"),
-            ("SCORES", "L"),
+            ("HELP", "H  GUIDE   /   F2  SETTINGS"),
+            ("SCORES", "L  /  LEFT-RIGHT BOARDS"),
             ("SCROLL", "UP / DOWN  OR  WHEEL"),
-            ("PAGES", "PAGEUP/PAGEDOWN  HOME/END"),
             ("ERASE", "DELETE ON SCORES (TWICE)"),
             ("MUSIC", "M  MUTE / UNMUTE"),
             ("VOLUME", "UP / DOWN  10% STEPS"),
@@ -1587,6 +1651,7 @@ class RenderMixin:
             ("CRT FILTER", "F3   [ / ]  INTENSITY"),
             ("FULLSCREEN", "F11  or  ALT+ENTER"),
             ("NASA STORY", "←/→ PREV/NEXT  CLICK LINK"),
+            ("MODES", "1 STANDARD  2 DAILY  3 CLASSIC"),
             ("START", "ENTER"),
             ("QUIT", "ESC  (OR LEAVE FULLSCREEN)"),
         )
@@ -1626,7 +1691,214 @@ class RenderMixin:
             "FLY INTO OR SHOOT A CAPSULE TO COLLECT IT.", UI_DIM)
         surface.blit(note, (WIDTH // 2 - note.get_width() // 2, 492))
 
-        hint = self.text(self.font_small, "H  /  ESC   BACK", header)
+    def _draw_help_enemies(self, surface: pygame.Surface, header) -> None:
+        rows = (
+            ((255, 105, 180), "GRUNT",
+             "row-coloured invader; marches and fires straight down"),
+            ((255, 176, 92), "TURRET",
+             "orange brackets; locks on, then fires an aimed bolt; +10"),
+            ((140, 235, 255), "SHIELDER",
+             "cyan plate absorbs one hit; the second hit kills; +15"),
+            ((255, 214, 120), "COMMANDER",
+             "gold crown; faster ordinary fire and bolts while alive; +25"),
+            ((255, 132, 104), "BOMBER",
+             "red bomb bays; drops slow mines that crack bunkers; +20"),
+        )
+        surface.blit(self.text(self.font_tiny, "ARCHETYPE", header),
+                     (60, 122))
+        surface.blit(self.text(self.font_tiny, "TELL / EFFECT / POINTS",
+                               header), (226, 122))
+        for i, (colour, name, description) in enumerate(rows):
+            y = 152 + i * 48
+            pygame.draw.rect(surface, colour, (60, y, 14, 14),
+                             border_radius=3)
+            surface.blit(self.text(self.font_small, name, colour),
+                         (88, y - 2))
+            surface.blit(self.text(self.font_tiny, description, UI_COLOR),
+                         (226, y))
+        note = self.text(
+            self.font_tiny,
+            "TURRET RETICLES LOCK WHERE THE SHIP WAS. "
+            "MOVE AFTER THE LOCK TO DODGE.", UI_DIM)
+        surface.blit(note, (WIDTH // 2 - note.get_width() // 2, 430))
+        note2 = self.text(
+            self.font_tiny,
+            "SHIELDERS AND TURRETS COUNT AS HITS BUT ONLY KILLS BUILD CHAINS.",
+            UI_DIM)
+        surface.blit(note2, (WIDTH // 2 - note2.get_width() // 2, 456))
+
+    def _draw_help_waves(self, surface: pygame.Surface, header) -> None:
+        rows = (
+            ((255, 220, 120), "PINCER",
+             "54 px central corridor; shielders guard the inner corners"),
+            ((255, 176, 92), "TURRET NEST",
+             "three back-row turrets; aimed bolts with a lock telegraph"),
+            ((255, 104, 88), "BUNKER SIEGE",
+             "classic cast; ordinary fire interval ×0.65"),
+            ((255, 214, 120), "FRENZY",
+             "from wave 9; dive intervals ×0.70"),
+            ((255, 214, 120), "OVERCHARGE",
+             "from wave 9; fire interval ×0.85; kills pay ×1.25"),
+            ((255, 214, 120), "CONVOY",
+             "from wave 9; escort saucer always drops a capsule"),
+        )
+        surface.blit(self.text(self.font_tiny, "SCRIPT / MUTATOR", header),
+                     (60, 122))
+        surface.blit(self.text(self.font_tiny, "WHAT CHANGES", header),
+                     (260, 122))
+        for i, (colour, name, description) in enumerate(rows):
+            y = 152 + i * 42
+            pygame.draw.rect(surface, colour, (60, y, 12, 12),
+                             border_radius=3)
+            surface.blit(self.text(self.font_tiny, name, colour), (84, y))
+            surface.blit(self.text(self.font_tiny, description, UI_COLOR),
+                         (260, y))
+        note = self.text(
+            self.font_tiny,
+            "BOSS WAVES SKIP SCRIPTS AND MUTATORS; THE ROTATION RESUMES AFTER.",
+            UI_DIM)
+        surface.blit(note, (WIDTH // 2 - note.get_width() // 2, 442))
+        note2 = self.text(
+            self.font_tiny,
+            "THE NEXT WAVE CARD NAMES THE SCRIPT AND ANY MUTATOR.",
+            UI_DIM)
+        surface.blit(note2, (WIDTH // 2 - note2.get_width() // 2, 468))
+
+    def _draw_help_bosses(self, surface: pygame.Surface, header) -> None:
+        rows = (
+            ((238, 120, 190), "SENTINEL", "2 GUN PODS",
+             "fan, aimed spread and rain; dead pods remove shots"),
+            ((220, 150, 80), "HIVE", "3 SPAWN SACS",
+             "brood bursts, spore rain, aimed pair; sacs feed kamikazes"),
+            ((120, 160, 220), "DREADNOUGHT", "2 RAIL CANNONS",
+             "broadside, heavy rails, 9-lane wall with one safe lane"),
+        )
+        surface.blit(self.text(self.font_tiny, "CAPITAL SHIP", header),
+                     (60, 122))
+        surface.blit(self.text(self.font_tiny, "MODULES", header),
+                     (280, 122))
+        surface.blit(self.text(self.font_tiny, "SIGNATURE ATTACKS", header),
+                     (406, 122))
+        for i, (colour, name, modules, description) in enumerate(rows):
+            y = 152 + i * 76
+            pygame.draw.rect(surface, colour, (60, y, 14, 14),
+                             border_radius=3)
+            surface.blit(self.text(self.font_small, name, colour),
+                         (84, y - 2))
+            surface.blit(self.text(self.font_tiny, modules, UI_COLOR),
+                         (280, y))
+            surface.blit(self.text(self.font_tiny, description, UI_DIM),
+                         (406, y))
+        note = self.text(
+            self.font_tiny,
+            "MODULES ABSORB SHOTS FIRST, HAVE THEIR OWN HP BARS, PAY BONUS",
+            UI_DIM)
+        surface.blit(note, (WIDTH // 2 - note.get_width() // 2, 420))
+        note2 = self.text(
+            self.font_tiny,
+            "POINTS AND REMOVE ATTACKS. THE HULL IS VULNERABLE ELSEWHERE.",
+            UI_DIM)
+        surface.blit(note2, (WIDTH // 2 - note2.get_width() // 2, 446))
+        note3 = self.text(
+            self.font_tiny,
+            "EVERY FIFTH WAVE: SENTINEL -> HIVE -> DREADNOUGHT.",
+            (255, 220, 120))
+        surface.blit(note3, (WIDTH // 2 - note3.get_width() // 2, 478))
+
+    def _draw_help_scoring(self, surface: pygame.Surface, header) -> None:
+        lines = (
+            ("CHAIN", "kills within 1.35 s multiply points, capped at ×8"),
+            ("BREAK", "taking a hit or clearing a wave resets the chain"),
+            ("GOLD", "no lives lost and no bunker cells lost; +500"),
+            ("SILVER", "no lives lost and ≤15% bunker loss; +250"),
+            ("BRONZE", "no lives lost; +100"),
+            ("GRADE", "S/A/B/C/D from score, accuracy, bunker, chains, medals"),
+            ("STANDARD", "every current system; separate board"),
+            ("DAILY", "fixed date seed; one board per local date"),
+            ("CLASSIC", "formation/UFO/divers only; no bosses, capsules, dash or chains"),
+        )
+        for i, (key, description) in enumerate(lines):
+            y = 128 + i * 34
+            surface.blit(self.text(self.font_tiny, key, header), (60, y))
+            surface.blit(self.text(self.font_tiny, description, UI_COLOR),
+                         (190, y))
+        note = self.text(
+            self.font_tiny,
+            "BOSS PAYOUTS ARE FIXED; MODULE BONUSES DO NOT BUILD CHAINS.",
+            UI_DIM)
+        surface.blit(note, (WIDTH // 2 - note.get_width() // 2, 452))
+        note2 = self.text(
+            self.font_tiny,
+            "THE LEADERBOARD OPENS ON YOUR MODE'S BOARD AND SWITCHES WITH ←/→.",
+            UI_DIM)
+        surface.blit(note2, (WIDTH // 2 - note2.get_width() // 2, 478))
+
+    def draw_settings_screen(self, surface: pygame.Surface) -> None:
+        """Accessibility and display options, persisted by main."""
+        band = getattr(self, "_settings_header_band", None)
+        if band is None:
+            band = pygame.Surface((WIDTH, 140), pygame.SRCALPHA)
+            band.fill((7, 9, 22, 236))
+            self._settings_header_band = band
+        surface.blit(band, (0, 0))
+        title = self.text(self.font_big, "SETTINGS", (255, 240, 190))
+        surface.blit(title, (WIDTH // 2 - title.get_width() // 2, 48))
+        subtitle = self.text(self.font_small,
+                             "ACCESSIBILITY & DISPLAY", UI_DIM)
+        surface.blit(subtitle, (WIDTH // 2 - subtitle.get_width() // 2, 116))
+
+        panel = pygame.Rect(120, 140, 560, 330)
+        pygame.draw.rect(surface, (10, 13, 30), panel, border_radius=10)
+        pygame.draw.rect(surface, (70, 80, 130), panel, width=1,
+                         border_radius=10)
+        header = (255, 220, 120)
+        surface.blit(self.text(self.font_tiny, "SETTING", header), (160, 158))
+        value_head = self.text(self.font_tiny, "VALUE", header)
+        surface.blit(value_head, (640 - value_head.get_width(), 158))
+        pygame.draw.line(surface, (48, 56, 96), (152, 178), (648, 178), 1)
+
+        values = {
+            "shake": f"{round(float(self.settings.get('shake', 1.0)) * 100)}%",
+            "flashes": "ON" if self.settings.get("flashes", True) else "OFF",
+            "colorblind": ("ON" if self.settings.get("colorblind", False)
+                           else "OFF"),
+            "crt_preset": str(self.settings.get("crt_preset", "medium")).upper(),
+            "crt_intensity": (
+                f"{round(float(self.settings.get('crt_intensity', 1.0)) * 100)}%"),
+            "back": "RETURN",
+        }
+        for i, key in enumerate(SETTINGS_ITEMS):
+            y = 192 + i * 40
+            selected = i == getattr(self, "settings_index", 0)
+            if selected:
+                pygame.draw.rect(surface, (38, 36, 52),
+                                 (136, y - 6, 528, 30), border_radius=4)
+            label_colour = (255, 230, 140) if selected else UI_COLOR
+            label = self.text(self.font_small, SETTINGS_LABELS[key],
+                              label_colour)
+            surface.blit(label, (160, y))
+            value = values[key]
+            if value in ("ON", "OFF"):
+                colour = (150, 255, 195) if value == "ON" else (255, 120, 140)
+            else:
+                colour = (255, 230, 140) if selected else UI_COLOR
+            value_label = self.text(self.font_small, value, colour)
+            surface.blit(value_label, (640 - value_label.get_width(), y))
+            if key in ("flashes", "colorblind"):
+                bar_colour = ((150, 255, 195) if value == "ON"
+                              else (90, 54, 72))
+                pygame.draw.rect(surface, bar_colour, (150 - 26, y + 2, 14, 14),
+                                 border_radius=4)
+                if value == "ON":
+                    pygame.draw.line(surface, (10, 26, 18),
+                                     (154, y + 9), (158, y + 13), 2)
+                    pygame.draw.line(surface, (10, 26, 18),
+                                     (158, y + 13), (164, y + 4), 2)
+
+        hint = self.text(
+            self.font_tiny,
+            "UP/DOWN SELECT   LEFT/RIGHT CHANGE   ENTER TOGGLE   "
+            "ESC / F2 BACK", UI_DIM)
         surface.blit(hint, (WIDTH // 2 - hint.get_width() // 2, 530))
 
     def draw_title_attract(self, surface: pygame.Surface) -> None:
@@ -1704,7 +1976,7 @@ class RenderMixin:
 
         hint = self.text(
             self.font_tiny,
-            "L  leaderboard      H  help      P  resume",
+            "L  leaderboard   H  guide   F2  settings   P  resume",
             UI_DIM)
         surface.blit(hint, (WIDTH // 2 - hint.get_width() // 2, 446))
 

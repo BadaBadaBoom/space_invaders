@@ -54,6 +54,7 @@ from config import (
     GAMEOVER_ARTICLE_DELAY,
     GAMEOVER_FADE,
     HEIGHT,
+    HELP_PAGES,
     HURT_FLASH_TIME,
     LANDING_Y,
     LEADERBOARD_SIZE,
@@ -124,6 +125,8 @@ from game import Game
 from leaderboard import Leaderboard, _score_order
 from modes import MODE_LABELS, MODES, daily_seed, today_key
 from render import alien_look
+from settings import (DEFAULT_SETTINGS, SETTINGS_ITEMS, load_settings,
+                      save_settings)
 
 
 def selftest(seconds: float) -> int:
@@ -148,6 +151,7 @@ def selftest(seconds: float) -> int:
     check_scoring()
     check_invincible()
     check_help()
+    check_settings()
     check_render_caches()
     check_feel()
     check_leaderboard_landing()
@@ -715,6 +719,17 @@ def check_help() -> None:
     assert game.aliens[0].x == fleet_x, "the fight advanced behind the help card"
     game.draw(game.canvas)
 
+    # Every guide page paints, and the page controls wrap cleanly.
+    assert game.help_page == 0
+    for page in range(len(HELP_PAGES)):
+        game.set_help_page(page)
+        assert game.help_page == page
+        game.draw(game.canvas)
+    game.cycle_help_page(1)
+    assert game.help_page == 0
+    game.cycle_help_page(-1)
+    assert game.help_page == len(HELP_PAGES) - 1
+
     for kind in POWERUP_KINDS:
         assert kind in POWERUP_LABELS and kind in POWERUP_COLORS
         icon = game._powerup_icon(kind)
@@ -736,6 +751,76 @@ def check_help() -> None:
         game.draw(game.canvas)
         game.close_help()
         assert game.state == state, f"help did not return to {state}"
+
+
+def check_settings() -> None:
+    """Settings persist, clamp bad input, and drive accessibility behaviour."""
+    import json
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="si_settings_") as tmp:
+        path = Path(tmp) / "settings.json"
+        values = dict(DEFAULT_SETTINGS)
+        values.update({"music_volume": 0.7, "music_muted": True,
+                       "crt_preset": "high", "crt_intensity": 0.6,
+                       "shake": 0.25, "flashes": False,
+                       "colorblind": True})
+        save_settings(values, path)
+        loaded = load_settings(path)
+        assert loaded == values, "settings did not round-trip"
+        assert load_settings(Path(tmp) / "missing.json") == DEFAULT_SETTINGS
+
+        path.write_text(json.dumps({
+            "music_volume": 9,
+            "crt_intensity": -2,
+            "crt_preset": "nope",
+            "shake": "bad",
+            "flashes": "yes",
+        }), encoding="utf-8")
+        clamped = load_settings(path)
+        assert clamped["music_volume"] == 1.0
+        assert clamped["crt_intensity"] == 0.0
+        assert clamped["crt_preset"] == DEFAULT_SETTINGS["crt_preset"]
+        assert clamped["shake"] == DEFAULT_SETTINGS["shake"]
+        assert clamped["flashes"] is DEFAULT_SETTINGS["flashes"]
+
+        game = Game(seed=9, settings={"shake": 0.0, "flashes": False,
+                                      "colorblind": True})
+        game.start()
+        game.wave_intro_time = 0.0
+        game.shake_energy = 0.0
+        game.add_shake(10.0)
+        assert game.shake_energy == 0.0, "shake setting was ignored"
+        game.settings["shake"] = 0.5
+        game.add_shake(10.0)
+        assert game.shake_energy == 5.0, "shake scale was not applied"
+        game.settings["shake"] = 0.0
+
+        game.open_settings()
+        assert game.state == "settings"
+        assert game.settings_return_state == "playing"
+        game.adjust_setting(1)
+        assert game.settings["shake"] == 0.25
+        assert game.settings_dirty
+        flash_index = SETTINGS_ITEMS.index("flashes")
+        game.settings_index = flash_index
+        game.adjust_setting(1)
+        assert game.settings["flashes"] is True
+        game.settings_index = SETTINGS_ITEMS.index("colorblind")
+        game.activate_setting()
+        assert game.settings["colorblind"] is False
+        game.draw(game.canvas)      # settings card paints
+        game.settings_index = len(SETTINGS_ITEMS) - 1
+        game.activate_setting()
+        assert game.state == "playing"
+
+        for state in ("title", "paused", "gameover", "scores"):
+            game.state = state
+            game.open_settings()
+            assert game.state == "settings"
+            game.draw(game.canvas)
+            game.close_settings()
+            assert game.state == state, f"settings did not return to {state}"
 
 
 def check_render_caches() -> None:

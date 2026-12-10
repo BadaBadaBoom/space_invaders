@@ -94,6 +94,7 @@ from config import (
     GAP_X,
     GAP_Y,
     HEIGHT,
+    HELP_PAGES,
     HIVE_DIVE_SCALE,
     HURT_FLASH_TIME,
     LANDING_Y,
@@ -195,6 +196,8 @@ from entities import (
 from leaderboard import Leaderboard
 from modes import MODES, daily_seed, today_key
 from render import RenderMixin
+from settings import (CRT_PRESETS, DEFAULT_SETTINGS, SETTINGS_ITEMS,
+                      SHAKE_STEPS)
 from workers import lower_worker_priority
 
 
@@ -261,7 +264,8 @@ class Game(RenderMixin):
     def __init__(self, seed: int | None = None,
                  leaderboard: Leaderboard | None = None,
                  mode: str = "standard",
-                 daily_key: str | None = None) -> None:
+                 daily_key: str | None = None,
+                 settings: dict | None = None) -> None:
         self.rng = random.Random(seed)
         self.font_big = load_font(54, bold=True)
         self.font_mid = load_font(28)
@@ -324,6 +328,12 @@ class Game(RenderMixin):
         self.daily_key = (daily_key or today_key()
                           if self.mode == "daily" else None)
         self.daily_seed: int | None = None
+        self.settings = dict(DEFAULT_SETTINGS)
+        if settings:
+            self.settings.update(settings)
+        self.settings_dirty = False
+        self.settings_index = 0
+        self.settings_return_state = "title"
         self._apply_mode_board()
         self.score_return_state = "title"
         self.scores_board = self.mode
@@ -346,6 +356,7 @@ class Game(RenderMixin):
         self.invincible = False
         self.state = "title"  # title | playing | paused | gameover | scores | help
         self.help_return_state = "title"
+        self.help_page = 0
         self.reset()
 
     def reset(self) -> None:
@@ -2200,8 +2211,71 @@ class Game(RenderMixin):
         elif self.state in ("title", "playing", "paused", "gameover",
                             "scores"):
             self.help_return_state = self.state
+            self.help_page = 0
             self.clear_armed = False
             self.state = "help"
+
+    def cycle_help_page(self, delta: int) -> None:
+        if self.state == "help":
+            self.help_page = (self.help_page + delta) % len(HELP_PAGES)
+
+    def set_help_page(self, page: int) -> None:
+        if self.state == "help" and 0 <= page < len(HELP_PAGES):
+            self.help_page = page
+
+    def open_settings(self) -> None:
+        if self.state in ("title", "playing", "paused", "gameover", "scores"):
+            self.settings_return_state = self.state
+            self.settings_index = 0
+            self.clear_armed = False
+            self.state = "settings"
+
+    def close_settings(self) -> None:
+        if self.state == "settings":
+            self.state = self.settings_return_state
+
+    def settings_move(self, delta: int) -> None:
+        if self.state == "settings":
+            self.settings_index = ((self.settings_index + delta)
+                                   % len(SETTINGS_ITEMS))
+
+    def adjust_setting(self, delta: int) -> None:
+        """Nudge the selected option; every change is persisted by main."""
+        if self.state != "settings" or delta == 0:
+            return
+        key = SETTINGS_ITEMS[self.settings_index]
+        if key == "back":
+            self.close_settings()
+            return
+        if key == "shake":
+            index = min(range(len(SHAKE_STEPS)),
+                        key=lambda i: abs(SHAKE_STEPS[i]
+                                          - float(self.settings["shake"])))
+            index = max(0, min(len(SHAKE_STEPS) - 1, index + delta))
+            self.settings["shake"] = SHAKE_STEPS[index]
+        elif key in ("flashes", "colorblind"):
+            self.settings[key] = not bool(self.settings[key])
+        elif key == "crt_preset":
+            current = str(self.settings["crt_preset"])
+            index = (CRT_PRESETS.index(current)
+                     if current in CRT_PRESETS else 2)
+            self.settings["crt_preset"] = CRT_PRESETS[
+                (index + delta) % len(CRT_PRESETS)]
+        elif key == "crt_intensity":
+            value = round(float(self.settings["crt_intensity"]) * 10) / 10
+            value = max(0.0, min(1.0, value + delta * 0.1))
+            self.settings["crt_intensity"] = round(value, 1)
+        self.settings_dirty = True
+
+    def activate_setting(self) -> None:
+        key = SETTINGS_ITEMS[self.settings_index]
+        if key == "back":
+            self.close_settings()
+        elif key in ("flashes", "colorblind"):
+            self.settings[key] = not bool(self.settings[key])
+            self.settings_dirty = True
+        else:
+            self.adjust_setting(1)
 
     def toggle_invincible(self) -> bool:
         """Toggle the testing shield; it persists across restarts."""

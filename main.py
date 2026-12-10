@@ -47,8 +47,6 @@ except ModuleNotFoundError:
 
 from audio import DEFAULT_VOLUME, VOLUME_STEP, MusicPlayer
 from config import (
-    CRT_DEFAULT,
-    CRT_INTENSITY,
     FPS,
     HEIGHT,
     HUD_CRT_HEIGHT,
@@ -67,6 +65,7 @@ from game import Game
 from modes import MODE_LABELS, MODES
 from news import NewsFeed
 from selftest import selftest
+from settings import load_settings, save_settings
 
 CRT_PRESETS = ("off", "low", "medium", "high")
 CRT_INTENSITY_STEP = 0.1
@@ -75,6 +74,7 @@ MUSIC_DUCK_LEVELS = {
     "title": 1.0,
     "paused": MUSIC_DUCK_PAUSED,
     "help": MUSIC_DUCK_PAUSED,
+    "settings": MUSIC_DUCK_PAUSED,
     "scores": MUSIC_DUCK_SCORES,
     "gameover": MUSIC_DUCK_GAMEOVER,
 }
@@ -136,26 +136,34 @@ def main() -> int:
         print(f"wrote {path} ({genre})")
         return 0
 
+    settings = load_settings()
+    if args.music_volume != DEFAULT_VOLUME:
+        settings["music_volume"] = max(0.0, min(1.0, args.music_volume))
+        settings["music_muted"] = False
     pygame.mixer.pre_init(44100, -16, 2, 512)
     pygame.init()
     pygame.display.set_caption("Space Invaders")
     screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.RESIZABLE)
     clock = pygame.time.Clock()
 
-    game = Game(mode=args.mode)
-    crt = CrtOverlay((WIDTH, HEIGHT), preset=CRT_DEFAULT,
-                     intensity=CRT_INTENSITY)
+    game = Game(mode=args.mode, settings=settings)
+    crt = CrtOverlay((WIDTH, HEIGHT), preset=settings["crt_preset"],
+                     intensity=settings["crt_intensity"])
     # The top HUD strip is capped at medium even when high is selected, so
     # small labels and timers stay readable.
     hud_rect = pygame.Rect(0, 0, WIDTH, HUD_CRT_HEIGHT)
     hud_crt = CrtOverlay((WIDTH, HEIGHT), preset="medium",
-                         intensity=CRT_INTENSITY)
+                         intensity=settings["crt_intensity"])
     hud_patch = pygame.Surface((WIDTH, HUD_CRT_HEIGHT))
     news_feed = NewsFeed()
     music_player = MusicPlayer(enabled=not args.no_music,
-                              volume=args.music_volume)
+                              volume=settings["music_volume"])
+    if settings.get("music_muted") and not music_player.muted:
+        music_player.toggle_mute()
     if not args.no_music and not music_player.enabled:
         print("music disabled (needs numpy: pip install numpy)")
+    applied_preset = settings["crt_preset"]
+    applied_intensity = settings["crt_intensity"]
 
     fire_was_down = False
     fullscreen = False
@@ -244,6 +252,8 @@ def main() -> int:
                         game.clear_scores()
                     elif event.key == pygame.K_h:
                         game.toggle_help()
+                    elif event.key == pygame.K_F2:
+                        game.open_settings()
                     else:
                         # Any other key cancels a pending erase.
                         game.clear_armed = False
@@ -252,6 +262,36 @@ def main() -> int:
                     if event.key in (pygame.K_h, pygame.K_ESCAPE,
                                      pygame.K_RETURN):
                         game.close_help()
+                    elif event.key in (pygame.K_LEFT, pygame.K_a):
+                        game.cycle_help_page(-1)
+                    elif event.key in (pygame.K_RIGHT, pygame.K_d,
+                                       pygame.K_TAB):
+                        game.cycle_help_page(1)
+                    elif event.key in (pygame.K_1, pygame.K_KP1):
+                        game.set_help_page(0)
+                    elif event.key in (pygame.K_2, pygame.K_KP2):
+                        game.set_help_page(1)
+                    elif event.key in (pygame.K_3, pygame.K_KP3):
+                        game.set_help_page(2)
+                    elif event.key in (pygame.K_4, pygame.K_KP4):
+                        game.set_help_page(3)
+                    elif event.key in (pygame.K_5, pygame.K_KP5):
+                        game.set_help_page(4)
+                    continue
+                if game.state == "settings":
+                    if event.key in (pygame.K_ESCAPE, pygame.K_F2,
+                                     pygame.K_BACKSPACE):
+                        game.close_settings()
+                    elif event.key in (pygame.K_UP, pygame.K_w):
+                        game.settings_move(-1)
+                    elif event.key in (pygame.K_DOWN, pygame.K_s):
+                        game.settings_move(1)
+                    elif event.key in (pygame.K_LEFT, pygame.K_a):
+                        game.adjust_setting(-1)
+                    elif event.key in (pygame.K_RIGHT, pygame.K_d):
+                        game.adjust_setting(1)
+                    elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
+                        game.activate_setting()
                     continue
                 if event.key == pygame.K_ESCAPE:
                     if fullscreen:
@@ -261,17 +301,27 @@ def main() -> int:
                 elif event.key == pygame.K_F11 or (
                         event.key == pygame.K_RETURN and event.mod & pygame.KMOD_ALT):
                     toggle_fullscreen()
+                elif event.key == pygame.K_F2:
+                    game.open_settings()
+                    mode_hint = ("SETTINGS",
+                                 pygame.time.get_ticks() + 1400)
                 elif event.key == pygame.K_F3:
                     index = (CRT_PRESETS.index(crt.preset) + 1) % len(CRT_PRESETS)
                     crt.set_preset(CRT_PRESETS[index])
+                    applied_preset = crt.preset
+                    game.settings["crt_preset"] = crt.preset
+                    game.settings_dirty = True
                     crt_hint = (f"CRT {crt.preset.upper()}",
                                 pygame.time.get_ticks() + 1400)
                 elif event.key in (pygame.K_LEFTBRACKET, pygame.K_RIGHTBRACKET):
                     step = (CRT_INTENSITY_STEP
                             if event.key == pygame.K_RIGHTBRACKET
                             else -CRT_INTENSITY_STEP)
-                    crt.set_intensity(crt.intensity + step)
+                    crt.set_intensity(round(crt.intensity + step, 1))
                     hud_crt.set_intensity(crt.intensity)
+                    applied_intensity = crt.intensity
+                    game.settings["crt_intensity"] = crt.intensity
+                    game.settings_dirty = True
                     level = round(crt.intensity * 100)
                     crt_hint = (f"CRT {crt.preset.upper()} {level}%",
                                 pygame.time.get_ticks() + 1400)
@@ -322,10 +372,16 @@ def main() -> int:
                         game.tap(1)
                 elif event.key == pygame.K_UP:
                     level = music_player.change_volume(VOLUME_STEP)
+                    game.settings["music_volume"] = music_player.volume
+                    game.settings["music_muted"] = music_player.muted
+                    game.settings_dirty = True
                     volume_hint = (f"MUSIC {round(level * 100)}%",
                                    pygame.time.get_ticks() + 1400)
                 elif event.key == pygame.K_DOWN:
                     level = music_player.change_volume(-VOLUME_STEP)
+                    game.settings["music_volume"] = music_player.volume
+                    game.settings["music_muted"] = music_player.muted
+                    game.settings_dirty = True
                     volume_hint = (f"MUSIC {round(level * 100)}%",
                                    pygame.time.get_ticks() + 1400)
                 elif event.key == pygame.K_KP_PLUS:
@@ -340,6 +396,30 @@ def main() -> int:
                         volume_hint = (
                             f"MUSIC {music_player.volume_percent}%",
                             pygame.time.get_ticks() + 1400)
+                    game.settings["music_muted"] = music_player.muted
+                    game.settings["music_volume"] = music_player.volume
+                    game.settings_dirty = True
+
+        if game.settings_dirty:
+            new_preset = str(game.settings.get("crt_preset", applied_preset))
+            if new_preset != applied_preset:
+                crt.set_preset(new_preset)
+                applied_preset = new_preset
+            new_intensity = float(game.settings.get("crt_intensity",
+                                                    applied_intensity))
+            if abs(new_intensity - applied_intensity) > 1e-3:
+                crt.set_intensity(new_intensity)
+                hud_crt.set_intensity(new_intensity)
+                applied_intensity = new_intensity
+            volume = float(game.settings.get("music_volume",
+                                             music_player.volume))
+            if abs(music_player.volume - volume) > 1e-3:
+                music_player.set_volume(volume)
+            muted = bool(game.settings.get("music_muted", False))
+            if music_player.muted != muted:
+                music_player.toggle_mute()
+            save_settings(game.settings)
+            game.settings_dirty = False
 
         move, fire_down = read_input()
         fire = fire_down and not fire_was_down  # only listen for fresh presses

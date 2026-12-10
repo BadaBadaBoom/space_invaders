@@ -17,6 +17,7 @@ assets.py      fonts, avatar tiles, cover delegation, tone blips
 entities.py    bullets, aliens, player, bunkers, avatar hazards, UFO, capsules,
                the wave boss
 modes.py       Standard / Daily / Classic rules and stable daily seeds
+settings.py    persisted accessibility, audio and CRT options
 leaderboard.py persistent per-mode top-100 boards
 audio.py       MusicPlayer worker thread and mixer channels
 workers.py     background-thread priority helper
@@ -112,7 +113,8 @@ and painted backdrops, but no soundtrack.
 | `Space` | Fire (max 3 shots on screen) |
 | `P` | Pause / resume (the pause screen summarises the run) |
 | `I` | Toggle invincible test mode; it survives run restarts until turned off |
-| `H` | Help card: every command plus an illustrated guide to the power-up capsules |
+| `H` | Help / field guide: controls, power-ups, enemies, waves, bosses and scoring |
+| `F2` | Settings: screen shake, flash effects, colorblind bullets, CRT |
 | `L` | High-score leaderboard (up/down, `PageUp`/`PageDown` or the mouse wheel to scroll) |
 | `1` / `2` / `3` | Title/game over: select Standard / Daily / Classic mode |
 | `←` / `→` on the leaderboard | Switch between the Standard, Daily and Classic boards |
@@ -161,6 +163,30 @@ The Daily seed is derived from the local `YYYY-MM-DD` date with a stable hash,
 so the same date produces the same run on every machine. Daily boards are
 kept for the most recent 60 dates. All three boards are local top-100 tables;
 the leaderboard screen switches between them with `←` / `→`.
+
+## Settings and accessibility
+
+Press **F2** for the settings card:
+
+| Setting | Effect |
+| --- | --- |
+| `SCREEN SHAKE` | 0–100% shake strength; 0 disables the camera jolt |
+| `FLASH EFFECTS` | Turns off the white impact flashes |
+| `COLORBLIND BULLETS` | Yellow player shots and blue ordinary enemy shots |
+| `CRT FILTER` | Off / low / medium / high |
+| `CRT INTENSITY` | 0–100% strength |
+
+Settings are saved to:
+
+```
+~/.config/space_invaders/settings.json
+```
+
+Override with `SPACE_INVADERS_SETTINGS=/path/to/settings.json`. Music volume
+and mute are also remembered when changed with `M` or `↑` / `↓`. Bad or
+partial settings files fall back per field rather than crashing. The settings
+card can be opened from the title, play, pause, game over and score screens;
+the fight freezes while it is open.
 
 ## The soundtrack
 
@@ -592,10 +618,11 @@ present loop roughly halved, with the draw pass about twice as fast.
 - Game over when you run out of lives **or** the formation reaches the landing line
 - Title, pause, and game-over screens: an attract-mode fleet and saucer
   behind the title, a pause card with score/wave/lives/accuracy, and a
-  game-over card that fades in over the death beat; a help card on **H** with
-  every command and a picture of each power-up capsule; a starfield plus a
-  fresh 1960s cover backdrop each wave, crossfaded in; particle debris;
-  procedural sound effects and a different music genre per wave
+  game-over card that fades in over the death beat; a five-page field guide on
+  **H** covering controls, power-ups, enemies, waves, bosses and scoring; a
+  persisted accessibility/settings card on **F2**; a starfield plus a fresh
+  1960s cover backdrop each wave, crossfaded in; particle debris; procedural
+  sound effects and a different music genre per wave
 - **Hit feedback**: the whole view jolts when the ship takes a hit, a little
   when you shoot an avatar badge, and hard when you beat the board's best;
   every score award floats up as a fading number, and the HUD tracks the
@@ -754,8 +781,9 @@ persist, that each wave paints a different backdrop and rotates through every
 music genre without repeats, that the leaderboard keeps 100 sorted entries per
 mode, migrates old lists, isolates Standard/Daily/Classic, reloads correctly
 and records each run once, that daily seeds are stable, that Classic disables
-bosses, scripts, mutators, drifters, capsules, dash and chains, that shooting
-statistics follow
+bosses, scripts, mutators, drifters, capsules, dash and chains, that the help
+guide paints all five pages, that settings round-trip, clamp bad values and
+scale screen shake, that shooting statistics follow
 the accuracy/bunker rules above, that the record marquee fires and expires, and
 that the synth is audible, deterministic per seed, and distinct across
 genres. Useful in CI without a display.

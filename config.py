@@ -114,6 +114,8 @@ MINE_COLOR = (255, 104, 88)
 
 PLAYER_BULLET_SPEED = 620.0
 ALIEN_BULLET_SPEED = 250.0
+COLORBLIND_PLAYER_BULLET = (255, 236, 96)
+COLORBLIND_ALIEN_BULLET = (86, 176, 255)
 PLAYER_FIRE_COOLDOWN = 0.22
 MAX_PLAYER_BULLETS = 3
 
@@ -138,6 +140,9 @@ SHAKE_DECAY = 0.16
 # while it is on screen.
 RECORD_BANNER_TIME = 3.0
 RECORD_BANNER_SCROLL = 190.0     # px/s of horizontal marquee travel
+
+# Help / field guide pages, in order.
+HELP_PAGES = ("CONTROLS", "ENEMIES", "WAVES", "BOSSES", "SCORING")
 
 # Flow beats: a short wave card freezes play between waves, while the
 # game-over shade and the red hurt vignette fade in/out instead of popping.
