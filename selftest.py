@@ -29,6 +29,7 @@ from config import (
     BOMBER_ROW,
     BOMBER_START_WAVE,
     CHAIN_MAX_MULTIPLIER,
+    CLASSIC_GREEN,
     COLS,
     COMBO_WINDOW,
     COMMANDER_COL,
@@ -999,6 +1000,20 @@ def check_render_caches() -> None:
     assert game.alien_sprite(ROW_COLORS[1], 1, look) is not sprite
     assert sprite.get_size() == (ALIEN_W, ALIEN_H + 3)
 
+    # Classic mode has the 1978 sprites at a 3x pixel scale, plus the cannon.
+    classic = Game(seed=72, mode="classic")
+    classic.start()
+    squid = classic.classic_invader_sprite(0, 0)
+    assert classic.classic_invader_sprite(0, 0) is squid
+    assert squid.get_size() == (24, 24)
+    assert classic.classic_invader_sprite(1, 0).get_size() == (33, 24)
+    assert classic.classic_invader_sprite(3, 0).get_size() == (36, 24)
+    cannon = classic.arcade_cannon_sprite()
+    assert classic.arcade_cannon_sprite() is cannon
+    assert cannon.get_size() == (39, 24)
+    assert classic.ship_colour() == CLASSIC_GREEN
+    classic.draw(classic.canvas)
+
     # A cover is composited with the gradient once; the fading cover gets its
     # own cached composite, and the cache never keeps more than two covers.
     old_cover = pygame.Surface((WIDTH, HEIGHT))
@@ -1153,6 +1168,17 @@ def check_shields(leaderboard: Leaderboard | None = None) -> None:
     shield = game.shields[1]
     full = shield.alive_cells()
     assert 0 < full < SHIELD_COLS * SHIELD_ROWS, "shield shape not carved"
+
+    # Classic uses the exact 22 x 16 arcade bitmap and solid green.
+    classic = Shield(0, 0, seed=8, classic=True)
+    assert classic._row_color(0) == CLASSIC_GREEN
+    assert not classic.cells[0][0] and classic.cells[0][11]
+    assert classic.cells[15][0] and not classic.cells[15][10]
+    classic_game = Game(seed=5, mode="classic")
+    classic_game.start()
+    assert all(s.classic for s in classic_game.shields)
+    assert classic_game.shields[0]._row_color(5) == CLASSIC_GREEN
+
     probe = Shield(0, 0, seed=8)
     before = probe.alive_cells()
     lost = probe.damage(6, 11)
@@ -1998,6 +2024,18 @@ def check_divers() -> None:
             sizes.add(len(launched))
         assert sizes == set(range(1, upper + 1)), (
             f"wave {wave} launched group sizes {sorted(sizes)}")
+
+    # Classic mode has no dive-bombers: neither the timer nor a direct call
+    # may peel an alien out of the formation.
+    classic = Game(seed=73, mode="classic")
+    classic.start()
+    classic.dive_timer = 0.0
+    classic.start_dive()
+    classic.update_divers(0.0)
+    for _ in range(240):
+        classic.update_divers(1 / 60)
+    assert not any(alien.diving for alien in classic.aliens), (
+        "Classic mode launched a dive-bomber")
 
 
 def check_feedback() -> None:

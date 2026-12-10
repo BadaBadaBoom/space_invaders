@@ -12,6 +12,7 @@ from config import (
     ALIEN_W,
     BOSS_H,
     BOSS_W,
+    CLASSIC_GREEN,
     DRIFTER_LIFE,
     DRIFTER_POINTS,
     DRIFTER_POINTS_MIN,
@@ -228,11 +229,35 @@ class Boss:
         return pygame.Rect(int(self.x), int(self.y), BOSS_W, BOSS_H)
 
 
+# The original 1978 bunker, decoded from the arcade's 22 x 16 ROM bitmap.
+# It is used only by Classic mode so the modern bunkers keep their gradient.
+ARCADE_SHIELD_ROWS = (
+    "....##############....",
+    "...################...",
+    "..##################..",
+    ".####################.",
+    "######################",
+    "######################",
+    "######################",
+    "######################",
+    "######################",
+    "######################",
+    "######################",
+    "######################",
+    "#######........#######",
+    "######..........######",
+    "#####............#####",
+    "#####............#####",
+)
+
+
 class Shield:
     """A bunker: a grid of small cells that bullets chip away at."""
 
-    def __init__(self, x: int, y: int, seed: int = 0) -> None:
+    def __init__(self, x: int, y: int, seed: int = 0,
+                 classic: bool = False) -> None:
         self.x, self.y = x, y
+        self.classic = classic
         self.cell = SHIELD_CELL
         self.cols, self.rows = SHIELD_COLS, SHIELD_ROWS
         self.rng = random.Random(seed)
@@ -243,6 +268,13 @@ class Shield:
 
     def carve_shape(self) -> None:
         """Rounded top corners and the classic arch cut out of the bottom."""
+        if self.classic:
+            for r in range(self.rows):
+                pattern = ARCADE_SHIELD_ROWS[r]
+                for c in range(self.cols):
+                    self.cells[r][c] = pattern[c] == "#"
+            self._surf = None
+            return
         for r in range(self.rows):
             for c in range(self.cols):
                 top_inset = max(0, 3 - r)
@@ -341,6 +373,8 @@ class Shield:
     # -- rendering --------------------------------------------------------- #
 
     def _row_color(self, r: int) -> tuple[int, int, int]:
+        if self.classic:
+            return CLASSIC_GREEN
         t = r / max(1, self.rows - 1)
         return tuple(int(a + (b - a) * t)
                      for a, b in zip(SHIELD_TOP_COLOR, SHIELD_BOTTOM_COLOR))

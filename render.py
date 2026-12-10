@@ -28,6 +28,8 @@ from config import (
     BOMBER_COLOR,
     BOMBER_WARN_TIME,
     CHAIN_MAX_MULTIPLIER,
+    CLASSIC_GREEN,
+    CLASSIC_WHITE,
     COLS,
     COLORBLIND_ALIEN_BULLET,
     COLORBLIND_PLAYER_BULLET,
@@ -74,6 +76,7 @@ from config import (
     RECORD_BANNER_TIME,
     RIGHT_WALL,
     ROW_COLORS,
+    ROWS,
     SCORES_DIM,
     SHIELD_TOP_COLOR,
     SHIELDER_COLOR,
@@ -101,6 +104,41 @@ from profile import ACHIEVEMENTS
 from settings import CRT_PRESETS, SETTINGS_ITEMS, SETTINGS_LABELS
 
 _ELLIPSIS = "…"
+
+# Original 1978 invader bitmaps, one row per string, in the arcade's two
+# animation frames. Classic mode paints these at a 3x nearest-neighbour scale.
+_CLASSIC_INVADERS = {
+    "squid": (
+        ("...##...", "..####..", ".######.", "##.##.##",
+         "########", "..#..#..", ".#.##.#.", "#.#..#.#"),
+        ("...##...", "..####..", ".######.", "##.##.##",
+         "########", "..#..#..", "#.#..#.#", ".#.##.#."),
+    ),
+    "crab": (
+        ("..#.....#..", "...#...#...", "..#######..", ".##.###.##.",
+         "###########", "#.#######.#", "#.#.....#.#", "...##.##..."),
+        ("..#.....#..", "#..#...#..#", "#.#######.#", "###.###.###",
+         ".#########.", "..#######..", "..#.....#..", "##.......##"),
+    ),
+    "octopus": (
+        ("....####....", ".##########.", "############", "###..##..###",
+         "############", "...##..##...", "..##.##.##..", "##........##"),
+        ("....####....", ".##########.", "############", "###..##..###",
+         "############", "...##..##...", "..##.##.##..", "...##..##..."),
+    ),
+}
+
+# The arcade cannon: a narrow barrel over a solid green base.
+_CLASSIC_CANNON = (
+    "......#......",
+    ".....###.....",
+    ".....###.....",
+    ".###########.",
+    "#############",
+    "#############",
+    "#############",
+    "#############",
+)
 
 
 @dataclass(frozen=True)
@@ -213,6 +251,8 @@ class RenderMixin:
 
     def ship_colour(self) -> tuple[int, int, int]:
         """The selected cosmetic ship palette colour."""
+        if getattr(self, "mode", "standard") == "classic":
+            return CLASSIC_GREEN
         palette = str(getattr(self, "settings", {}).get("palette", "classic"))
         return SHIP_PALETTES.get(palette, PLAYER_COLOR)
 
@@ -496,11 +536,17 @@ class RenderMixin:
     def draw_aliens(self, surface: pygame.Surface) -> None:
         frame = int(self.alien_anim) % 2
         look = alien_look(getattr(self, "wave", 1))
+        classic = getattr(self, "mode", "standard") == "classic"
         for a in self.aliens:
             if not a.alive:
                 continue
-            color = ROW_COLORS[a.row % len(ROW_COLORS)]
             x, y = int(a.x), int(a.y)
+            if classic:
+                sprite = self.classic_invader_sprite(a.row, frame)
+                surface.blit(sprite, (
+                    x + (ALIEN_W - sprite.get_width()) // 2, y))
+                continue
+            color = ROW_COLORS[a.row % len(ROW_COLORS)]
             if a.diving:
                 self.draw_dive_flame(surface, a, x, y)
             self.draw_alien_sprite(surface, x, y, color, frame, look)
@@ -664,6 +710,45 @@ class RenderMixin:
                 (int(mid_x - px * wing), int(mid_y - py * wing)),
                 (int(bx - px * half), int(by - py * half)),
             ))
+
+    def _pixel_art(self, rows: tuple[str, ...], pixel: int,
+                   colour: tuple[int, int, int]) -> pygame.Surface:
+        """Paint a bitmap at an integer scale with hard pixel edges."""
+        surface = pygame.Surface((len(rows[0]) * pixel,
+                                  len(rows) * pixel), pygame.SRCALPHA)
+        for row, line in enumerate(rows):
+            for col, cell in enumerate(line):
+                if cell == "#":
+                    pygame.draw.rect(surface, colour,
+                                     (col * pixel, row * pixel,
+                                      pixel, pixel))
+        return surface
+
+    def classic_invader_sprite(self, row: int,
+                               frame: int) -> pygame.Surface:
+        """The 1978 squid/crab/octopus for a formation row, cached."""
+        kind = ("squid" if row <= 0 else
+                "crab" if row <= 2 else "octopus")
+        frame %= 2
+        key = (kind, frame)
+        cache = getattr(self, "_classic_invader_sprites", None)
+        if cache is None:
+            cache = {}
+            self._classic_invader_sprites = cache
+        sprite = cache.get(key)
+        if sprite is None:
+            sprite = self._pixel_art(_CLASSIC_INVADERS[kind][frame], 3,
+                                     CLASSIC_WHITE)
+            cache[key] = sprite
+        return sprite
+
+    def arcade_cannon_sprite(self) -> pygame.Surface:
+        """The original green arcade cannon, cached."""
+        sprite = getattr(self, "_arcade_cannon_sprite", None)
+        if sprite is None:
+            sprite = self._pixel_art(_CLASSIC_CANNON, 3, CLASSIC_GREEN)
+            self._arcade_cannon_sprite = sprite
+        return sprite
 
     def alien_sprite(self, color: tuple[int, int, int], frame: int,
                      look: AlienLook) -> pygame.Surface:
@@ -1155,6 +1240,11 @@ class RenderMixin:
 
     def draw_ship(self, surface: pygame.Surface, x: int, y: int,
                   colour: tuple[int, int, int], lean: int = 0) -> None:
+        if getattr(self, "mode", "standard") == "classic":
+            sprite = self.arcade_cannon_sprite()
+            surface.blit(sprite, (
+                x + (PLAYER_W - sprite.get_width()) // 2, y - 6))
+            return
         # Twin engine flames flicker behind the hull.
         tick = pygame.time.get_ticks()
         for nx, phase in ((x + 14, 0.0), (x + 31, 1.7)):
@@ -1211,8 +1301,10 @@ class RenderMixin:
                 and p.invulnerable > 0
                 and int(p.invulnerable * 12) % 2 == 0):
             return
-        lean = p.move_dir * (4 if p.dash_time > 0 else 3)
-        recoil = 1 if p.muzzle > MUZZLE_FLASH_TIME * 0.5 else 0
+        classic = getattr(self, "mode", "standard") == "classic"
+        lean = 0 if classic else p.move_dir * (4 if p.dash_time > 0 else 3)
+        recoil = (0 if classic
+                  else 1 if p.muzzle > MUZZLE_FLASH_TIME * 0.5 else 0)
         ship = self.ship_colour()
         if p.dash_time > 0 and p.dash_dir:
             # Warp trail behind the burst.
@@ -1221,7 +1313,7 @@ class RenderMixin:
                 self.draw_ship(surface, x - p.dash_dir * step * 18, y,
                                ghost, lean)
         self.draw_ship(surface, x, y + recoil, ship, lean)
-        if p.muzzle > 0:
+        if p.muzzle > 0 and not classic:
             self.draw_muzzle_flash(surface, x, y + recoil, lean)
         if getattr(self, "invincible", False):
             self.draw_invincible_glow(surface, x, y + recoil)
@@ -2085,7 +2177,7 @@ class RenderMixin:
             ("GRADE", "five-star rating from score, accuracy, bunker, chains, medals"),
             ("STANDARD", "every current system; separate board"),
             ("DAILY", "fixed date seed; one board per local date"),
-            ("CLASSIC", "formation/UFO/divers only; no bosses, capsules, dash or chains"),
+            ("CLASSIC", "original arcade grunts, bunkers and cannon; no extras"),
         )
         for i, (key, description) in enumerate(lines):
             y = 128 + i * 34
@@ -2319,9 +2411,15 @@ class RenderMixin:
         base = margin + (0.5 + 0.5 * math.sin(tick * 0.34)) * travel
         frame = int(tick * 3.2) % 2
         look = alien_look(1)
+        classic = getattr(self, "mode", "standard") == "classic"
         for i in range(COLS):
             x = int(base + i * spacing)
             y = int(104 + math.sin(tick * 2.1 + i * 0.55) * 2)
+            if classic:
+                sprite = self.classic_invader_sprite(i % ROWS, frame)
+                surface.blit(sprite, (
+                    x + (ALIEN_W - sprite.get_width()) // 2, y))
+                continue
             colour = tuple(int(c * 0.58) for c in ROW_COLORS[i % len(ROW_COLORS)])
             self.draw_alien_sprite(surface, x, y, colour, frame, look)
 

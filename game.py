@@ -660,7 +660,8 @@ class Game(RenderMixin):
         span = RIGHT_WALL - LEFT_WALL
         gap = (span - SHIELDS * SHIELD_W) / (SHIELDS + 1)
         return [
-            Shield(int(LEFT_WALL + gap + i * (SHIELD_W + gap)), SHIELD_Y, seed=i + self.wave)
+            Shield(int(LEFT_WALL + gap + i * (SHIELD_W + gap)), SHIELD_Y,
+                   seed=i + self.wave, classic=self.mode == "classic")
             for i in range(SHIELDS)
         ]
 
@@ -941,6 +942,8 @@ class Game(RenderMixin):
 
     def update_divers(self, dt: float) -> None:
         """Fly any dive-bombers, or count down to the next group."""
+        if self.mode == "classic":
+            return
         divers = [a for a in self.aliens if a.alive and a.diving]
         if not divers:
             # Wait for the boss entrance to finish before summoning minions.
@@ -1010,6 +1013,8 @@ class Game(RenderMixin):
 
     def start_dive(self) -> None:
         """Peel a group of formation aliens out into a simultaneous dive."""
+        if self.mode == "classic":
+            return
         candidates = self.formation_aliens()
         if not candidates:
             return

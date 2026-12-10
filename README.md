@@ -186,7 +186,7 @@ a Standard run will never appear on the Daily board.
 | --- | --- | --- |
 | **Standard** | Every current system: scripts, archetypes, mutators, bosses and modules. | Standard |
 | **Daily** | Standard rules with a deterministic date-derived seed. | One board per local date |
-| **Classic** | Formation grunts, UFO and dive-bombers only. No bosses, scripts, mutators, archetypes, drifters, capsules, dash or kill chains. | Classic |
+| **Classic** | Original arcade grunts, white invaders, green bunkers and cannon, plus the UFO. No dive-bombers, bosses, scripts, mutators, archetypes, drifters, capsules, dash or kill chains. | Classic |
 
 The Daily seed is derived from the local `YYYY-MM-DD` date with a stable hash,
 so the same date produces the same run on every machine. Each local date
@@ -424,7 +424,7 @@ let it reach you and lose a life; if it misses it leaves the bottom of the
 arena with a spray of sparks. The next group only launches once the current
 divers are gone, and dives stop entirely once the wave is down to eight
 aliens. The gap between groups tightens as the waves climb, and a short high
-chirp marks each launch.
+chirp marks each launch. **Classic mode has no dive-bombers at all.**
 
 ## Enemy archetypes and wave scripts
 

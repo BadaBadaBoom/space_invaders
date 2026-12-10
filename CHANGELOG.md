@@ -27,8 +27,10 @@
 - One scored Daily attempt per local date; later runs are practice.
 - Consecutive-day Daily streak tracking.
 - `C` on the game-over card copies a compact result line.
-- Classic disables bosses, scripts, mutators, archetypes, drifters, capsules,
-  dash and kill chains.
+- Classic disables dive-bombers, bosses, scripts, mutators, archetypes,
+  drifters, capsules, dash and kill chains.
+- Classic now uses the original 1978 white invader sprites, green bunker
+  bitmap and green arcade cannon.
 - Old bare-list leaderboards migrate into Standard.
 
 ### UI and accessibility
