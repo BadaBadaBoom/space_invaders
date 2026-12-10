@@ -13,6 +13,8 @@
 - Old Daily-mode rows migrate to Standard-tagged Daily rows.
 - Mode selection is `1` Standard / `2` Classic; Daily remains available as a
   score-screen tab.
+- `1` / `2` also switch mode from the pause and settings screens, and any
+  switch there or on game over starts a fresh run immediately.
 
 ### UI and help
 - The enemies help page now includes the bouncing, fading roamer badge with

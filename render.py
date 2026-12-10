@@ -2437,16 +2437,28 @@ class RenderMixin:
                     pygame.draw.line(surface, (10, 26, 18),
                                      (158, y + 13), (164, y + 4), 2)
 
+        mode = MODE_LABELS.get(getattr(self, "mode", "standard"), "STANDARD")
+        mode_colour = (CLASSIC_GREEN if getattr(self, "mode", "") == "classic"
+                       else (140, 220, 255))
+        mode_line = self.text(self.font_small, f"MODE: {mode}", mode_colour)
+        surface.blit(mode_line,
+                     (WIDTH // 2 - mode_line.get_width() // 2, 484))
+        mode_hint = self.text(
+            self.font_tiny,
+            "1  STANDARD     2  CLASSIC     ·     SWITCH + START NEW RUN",
+            (255, 220, 120))
+        surface.blit(mode_hint,
+                     (WIDTH // 2 - mode_hint.get_width() // 2, 508))
         note = self.text(
             self.font_tiny,
             "PALETTES UNLOCK VIA GOLD MEDALS, S RANKS AND CAPITAL KILLS.",
             UI_DIM)
-        surface.blit(note, (WIDTH // 2 - note.get_width() // 2, 492))
+        surface.blit(note, (WIDTH // 2 - note.get_width() // 2, 532))
         hint = self.text(
             self.font_tiny,
             "UP/DOWN SELECT   LEFT/RIGHT CHANGE   ENTER TOGGLE   "
             "ESC / F2 BACK", UI_DIM)
-        surface.blit(hint, (WIDTH // 2 - hint.get_width() // 2, 530))
+        surface.blit(hint, (WIDTH // 2 - hint.get_width() // 2, 556))
 
     def draw_title_attract(self, surface: pygame.Surface) -> None:
         """A quiet marching fleet and the occasional saucer behind the title."""
@@ -2503,7 +2515,13 @@ class RenderMixin:
             f"BUNKERS SHOT {stats['bunker']:.1f}%    "
             f"AVATARS {stats['avatars']}    MODE {mode}", UI_DIM)
         surface.blit(detail, (WIDTH // 2 - detail.get_width() // 2, 272))
-        pygame.draw.line(surface, (48, 56, 96), (128, 302), (672, 302), 1)
+        mode_hint = self.text(
+            self.font_tiny,
+            "1  STANDARD     2  CLASSIC     ·     STARTS A NEW RUN",
+            (255, 220, 120))
+        surface.blit(mode_hint,
+                     (WIDTH // 2 - mode_hint.get_width() // 2, 298))
+        pygame.draw.line(surface, (48, 56, 96), (128, 322), (672, 322), 1)
 
         controls = (
             "MOVE  ARROWS / A-D    FIRE  SPACE    DASH  DOUBLE-TAP",
@@ -2512,7 +2530,7 @@ class RenderMixin:
         for i, text in enumerate(controls):
             label = self.text(self.font_tiny, text, (255, 220, 120))
             surface.blit(label, (WIDTH // 2 - label.get_width() // 2,
-                                 322 + i * 28))
+                                 340 + i * 28))
 
         genre = (self.music_genre or "").upper()
         if not genre or not getattr(self, "music_enabled", True):
@@ -2564,14 +2582,20 @@ class RenderMixin:
                 self.draw_gameover_fallback(layer)
             hint = self.text(self.font_small,
                              "press ENTER to play again", (255, 220, 120))
+            mode_hint = self.text(
+                self.font_tiny,
+                "1  STANDARD     2  CLASSIC     ·     SWITCH + START NEW RUN",
+                (255, 220, 120))
             hint_line = "C  copy result      L  scores      H  help"
             if story is not None:
                 hint_line = ("← / →  NASA story      C  copy result      "
                              "L  scores      H  help")
-            scores_hint = self.text(self.font_small, hint_line, UI_DIM)
-            layer.blit(hint, (WIDTH // 2 - hint.get_width() // 2, 522))
+            scores_hint = self.text(self.font_tiny, hint_line, UI_DIM)
+            layer.blit(hint, (WIDTH // 2 - hint.get_width() // 2, 516))
+            layer.blit(mode_hint,
+                       (WIDTH // 2 - mode_hint.get_width() // 2, 540))
             layer.blit(scores_hint,
-                       (WIDTH // 2 - scores_hint.get_width() // 2, 546))
+                       (WIDTH // 2 - scores_hint.get_width() // 2, 564))
             self._gameover_layer = layer
             self._gameover_sig = signature
             self._gameover_panel = self.story_panel_rect

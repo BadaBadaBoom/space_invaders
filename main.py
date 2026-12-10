@@ -196,6 +196,19 @@ def main() -> int:
     news_feed.begin_round()
     last_wave = game.wave
 
+    def start_new_game() -> None:
+        nonlocal story_assigned, profile_recorded, last_wave
+        game.start()
+        story_assigned = False
+        profile_recorded = False
+        news_feed.clear_browse()
+        music_player.set_work_allowed(False)
+        music_player.request(game.music_genre,
+                             music_intensity(game.wave))
+        music_player.prepare(game.next_music_genre,
+                             music_intensity(game.wave + 1))
+        last_wave = game.wave
+
     while running:
         dt = clock.tick(FPS) / 1000.0
         # Keep NASA traffic and image decoding out of active play.  The feed
@@ -245,6 +258,18 @@ def main() -> int:
                     continue
                 if event.key == pygame.K_h:
                     game.toggle_help()
+                    continue
+                if (event.key in (pygame.K_1, pygame.K_KP1,
+                                  pygame.K_2, pygame.K_KP2)
+                        and game.state in ("gameover", "paused",
+                                           "settings")):
+                    mode = ("standard"
+                            if event.key in (pygame.K_1, pygame.K_KP1)
+                            else "classic")
+                    game.set_mode(mode)
+                    start_new_game()
+                    mode_hint = (f"{MODE_LABELS[mode]} MODE · NEW RUN",
+                                 pygame.time.get_ticks() + 1600)
                     continue
                 if game.state == "scores":
                     if event.key in (pygame.K_ESCAPE, pygame.K_l,
@@ -357,16 +382,7 @@ def main() -> int:
                     mode_hint = ("INVINCIBLE ON" if on else "INVINCIBLE OFF",
                                  pygame.time.get_ticks() + 1400)
                 elif event.key == pygame.K_RETURN and game.state in ("title", "gameover"):
-                    game.start()
-                    story_assigned = False
-                    profile_recorded = False
-                    news_feed.clear_browse()
-                    music_player.set_work_allowed(False)
-                    music_player.request(game.music_genre,
-                                         music_intensity(game.wave))
-                    music_player.prepare(game.next_music_genre,
-                                         music_intensity(game.wave + 1))
-                    last_wave = game.wave
+                    start_new_game()
                 elif event.key == pygame.K_c and game.state == "gameover":
                     copied = False
                     try:

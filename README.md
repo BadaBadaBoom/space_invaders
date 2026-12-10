@@ -181,7 +181,7 @@ and painted backdrops, but no soundtrack.
 | `H` | Help / field guide: controls, power-ups, enemies, waves, bosses, scoring, profile and settings |
 | `F2` | Settings: screen shake, flash effects, colorblind bullets, CRT |
 | `L` | High-score leaderboard (up/down, `PageUp`/`PageDown` or the mouse wheel to scroll) |
-| `1` / `2` | Title/game over: select Standard / Classic mode |
+| `1` / `2` | Select Standard / Classic; on game over, pause or settings it immediately starts a new run in that mode |
 | `←` / `→` on the leaderboard | Switch between the Standard, Daily and Classic boards |
 | `←` / `→` on game over | Read the previous / next NASA article |
 | `C` on game over | Copy a compact result line to the clipboard |
@@ -219,10 +219,12 @@ the lives and blink when they are nearly out.
 
 ## Modes
 
-Choose a mode on the title or game-over screen with `1` or `2`, or launch
-straight into one with `--mode`. The selected mode is shown on the title card,
-in the live HUD, and on the game-over card. Standard and Classic have
-completely separate top-100 boards; a score in one never appears on the other.
+Choose a mode with `1` or `2`, or launch straight into one with `--mode`. On
+the title screen this selects the next run; on game over, pause or the
+settings card it switches immediately and starts a fresh run. The selected
+mode is shown on the title card, in the live HUD, and on the game-over card.
+Standard and Classic have completely separate top-100 boards; a score in one
+never appears on the other.
 
 | Mode | Rules | Leaderboard |
 | --- | --- | --- |
