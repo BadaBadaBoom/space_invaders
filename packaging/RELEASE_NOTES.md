@@ -6,8 +6,7 @@ Download **one** file for your computer.
 | Your computer | Download this file |
 | --- | --- |
 | Windows 10 / 11 (Intel or AMD) | [SpaceInvaders-windows-x86_64.zip](https://github.com/BadaBadaBoom/space_invaders/releases/latest/download/SpaceInvaders-windows-x86_64.zip) |
-| macOS, Apple Silicon (M1–M4) | [SpaceInvaders-macos-apple-silicon.zip](https://github.com/BadaBadaBoom/space_invaders/releases/latest/download/SpaceInvaders-macos-apple-silicon.zip) |
-| macOS, Intel | [SpaceInvaders-macos-intel.zip](https://github.com/BadaBadaBoom/space_invaders/releases/latest/download/SpaceInvaders-macos-intel.zip) |
+| macOS, Intel or Apple Silicon (M1–M4) | [SpaceInvaders-macos-intel.zip](https://github.com/BadaBadaBoom/space_invaders/releases/latest/download/SpaceInvaders-macos-intel.zip) |
 | Linux, x86_64 | [SpaceInvaders-linux-x86_64.tar.gz](https://github.com/BadaBadaBoom/space_invaders/releases/latest/download/SpaceInvaders-linux-x86_64.tar.gz) |
 | Linux, ARM64 | [SpaceInvaders-linux-arm64.tar.gz](https://github.com/BadaBadaBoom/space_invaders/releases/latest/download/SpaceInvaders-linux-arm64.tar.gz) |
 
@@ -26,7 +25,13 @@ and is meant for development.
 1. Unzip the download.
 2. Drag `SpaceInvaders.app` to Applications if you like.
 3. First launch: **right-click `SpaceInvaders.app` → Open → Open**.
-4. If macOS says the app is damaged, open Terminal and run:
+4. Apple Silicon may ask to install Rosetta 2; accept, or install it first:
+
+   ```bash
+   softwareupdate --install-rosetta --agree-to-license
+   ```
+
+5. If macOS says the app is damaged, open Terminal and run:
 
    ```bash
    xattr -dr com.apple.quarantine /path/to/SpaceInvaders.app

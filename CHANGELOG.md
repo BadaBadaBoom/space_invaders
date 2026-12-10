@@ -19,8 +19,9 @@
   its points range and a fallback icon when the avatar sheet is unavailable.
 
 ### Distribution
-- Self-contained PyInstaller builds for Linux x86_64/ARM64, Windows x86_64,
-  macOS Apple Silicon and macOS Intel, published as GitHub Release downloads.
+- Self-contained PyInstaller builds for Linux x86_64/ARM64, Windows x86_64
+  and macOS (Intel, runs on Apple Silicon through Rosetta), published as
+  GitHub Release downloads.
 - The avatar sheet is bundled with source and standalone builds, with the
   home-directory sheet still taking priority.
 - Release archives include a platform-specific `READ-ME.txt`, `UNLICENSE` and

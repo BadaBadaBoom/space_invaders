@@ -81,12 +81,17 @@ Scores, settings and the profile are saved under
 ~/.config/space_invaders (settings).
 """,
     "macos-intel": """\
-SPACE INVADERS - macOS (Intel)
+SPACE INVADERS - macOS (Intel and Apple Silicon via Rosetta)
 No Python installation is required.
 
 1. Unzip this archive.
 2. Drag SpaceInvaders.app to Applications if you like.
 3. First launch: right-click SpaceInvaders.app, choose Open, then Open again.
+
+On Apple Silicon, macOS may ask to install Rosetta 2 the first time. You can
+install it in advance with:
+
+       softwareupdate --install-rosetta --agree-to-license
 
 This build is not notarized by Apple. If macOS says the app is damaged, run:
 

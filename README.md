@@ -20,8 +20,7 @@ and download exactly one file:
 | Your computer | Download this file |
 | --- | --- |
 | **Windows 10 / 11** (Intel or AMD) | [SpaceInvaders-windows-x86_64.zip](https://github.com/BadaBadaBoom/space_invaders/releases/latest/download/SpaceInvaders-windows-x86_64.zip) |
-| **macOS Apple Silicon** (M1, M2, M3, M4) | [SpaceInvaders-macos-apple-silicon.zip](https://github.com/BadaBadaBoom/space_invaders/releases/latest/download/SpaceInvaders-macos-apple-silicon.zip) |
-| **macOS Intel** | [SpaceInvaders-macos-intel.zip](https://github.com/BadaBadaBoom/space_invaders/releases/latest/download/SpaceInvaders-macos-intel.zip) |
+| **macOS Intel or Apple Silicon** (M1–M4) | [SpaceInvaders-macos-intel.zip](https://github.com/BadaBadaBoom/space_invaders/releases/latest/download/SpaceInvaders-macos-intel.zip) |
 | **Linux x86_64** | [SpaceInvaders-linux-x86_64.tar.gz](https://github.com/BadaBadaBoom/space_invaders/releases/latest/download/SpaceInvaders-linux-x86_64.tar.gz) |
 | **Linux ARM64** | [SpaceInvaders-linux-arm64.tar.gz](https://github.com/BadaBadaBoom/space_invaders/releases/latest/download/SpaceInvaders-linux-arm64.tar.gz) |
 
@@ -30,7 +29,9 @@ Then:
 - **Windows:** unzip and double-click `SpaceInvaders.exe`. If SmartScreen
   appears, choose **More info → Run anyway**.
 - **macOS:** unzip, then **right-click `SpaceInvaders.app` → Open → Open** the
-  first time. If macOS calls the app damaged, run
+  first time. Apple Silicon may ask to install Rosetta 2; accept it, or run
+  `softwareupdate --install-rosetta --agree-to-license` first. If macOS calls
+  the app damaged, run
   `xattr -dr com.apple.quarantine /path/to/SpaceInvaders.app`.
 - **Linux:** extract, then `chmod +x SpaceInvaders && ./SpaceInvaders` in a
   terminal.
@@ -936,8 +937,8 @@ run the packaging helper:
 
 It writes `dist/release/SpaceInvaders-<platform>.tar.gz` or `.zip` with the
 executable, `READ-ME.txt`, `UNLICENSE` and a `.sha256` file. Pushing a `v*` tag
-runs the release workflow, builds Linux x86_64/ARM64, Windows x86_64 and both
-macOS architectures, then attaches the archives to the GitHub release.
+runs the release workflow, builds Linux x86_64/ARM64, Windows x86_64 and macOS,
+then attaches the archives to the GitHub release.
 
 ## Tweaking
 
