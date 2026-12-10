@@ -845,6 +845,28 @@ the accuracy/bunker rules above, that the record marquee fires and expires, and
 that the synth is audible, deterministic per seed, and distinct across
 genres. Useful in CI without a display.
 
+## Developer tools
+
+The checked-in soak bot plays silently with invincibility and writes wave
+screenshots plus a JSON summary:
+
+```bash
+SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+    .venv/bin/python tools/playtest_bot.py --headless --waves 10 --spray
+```
+
+The FPS checker exercises the title, playfield, boss, help, profile, scores and
+settings render paths:
+
+```bash
+.venv/bin/python tools/fps_check.py --headless --uncapped
+prime-run .venv/bin/python tools/fps_check.py
+```
+
+The package builds with `uv build` or `python -m build`. GitHub Actions runs
+`py_compile`, the 20 s selftest and the 90 s selftest on every push and pull
+request.
+
 ## Tweaking
 
 The game constants at the top of `config.py` are the knobs: window size,
