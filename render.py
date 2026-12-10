@@ -1814,7 +1814,7 @@ class RenderMixin:
 
         subtitles = (
             "CONTROLS & POWERUPS",
-            "ENEMY ARCHETYPES",
+            "ENEMIES & ROAMING HAZARDS",
             "WAVE SCRIPTS & MUTATORS",
             "CAPITAL SHIPS & MODULES",
             "CHAINS, MEDALS, GRADES & MODES",
@@ -1913,13 +1913,38 @@ class RenderMixin:
         surface.blit(note, (WIDTH // 2 - note.get_width() // 2, 492))
 
     def enemy_help_icon(self, role: str) -> pygame.Surface:
-        """A cached mini portrait using the game's actual invader art."""
+        """A cached mini portrait using the game's actual enemy art."""
         cache = getattr(self, "_help_enemy_icons", None)
         if cache is None:
             cache = {}
             self._help_enemy_icons = cache
         icon = cache.get(role)
         if icon is not None:
+            return icon
+        if role == "roamer":
+            icon = pygame.Surface((ALIEN_W + 12, ALIEN_H + 22),
+                                  pygame.SRCALPHA)
+            for i, (dx, dy, radius) in enumerate(
+                    ((-16, 8, 2), (-13, 12, 2), (-10, 15, 3))):
+                pygame.draw.circle(
+                    icon, (255, 140, 220, 70 + i * 55),
+                    (icon.get_width() // 2 + dx,
+                     icon.get_height() // 2 + dy), radius)
+            if self.avatar_tiles:
+                badge = pygame.transform.smoothscale(
+                    self.avatar_tiles[0][0], (34, 34))
+                icon.blit(badge, (6, 6))
+            else:
+                cx = cy = 23
+                pygame.draw.circle(icon, (58, 36, 72), (cx, cy), 17)
+                pygame.draw.circle(icon, (255, 140, 220), (cx, cy), 17, 2)
+                pygame.draw.polygon(
+                    icon, (255, 235, 255), self._star_points(cx, cy, 10))
+            pygame.draw.lines(icon, (255, 140, 220), False,
+                              ((2, 19), (6, 23), (2, 27)), 2)
+            pygame.draw.lines(icon, (255, 140, 220), False,
+                              ((44, 19), (40, 23), (44, 27)), 2)
+            cache[role] = icon
             return icon
         row = {"grunt": 0, "turret": 0, "shielder": 3,
                "commander": 0, "bomber": 2}.get(role, 0)
@@ -2083,15 +2108,17 @@ class RenderMixin:
              "gold crown; faster ordinary fire and bolts while alive; +25"),
             ((255, 132, 104), "BOMBER",
              "red bomb bays; drops slow mines that crack bunkers; +20"),
+            ((255, 140, 220), "ROAMER",
+             "bouncing avatar badge; fades out if ignored; +10–100"),
         )
-        surface.blit(self.text(self.font_tiny, "ARCHETYPE", header),
+        surface.blit(self.text(self.font_tiny, "ENEMY", header),
                      (60, 122))
         surface.blit(self.text(self.font_tiny, "TELL / EFFECT / POINTS",
                                header), (250, 122))
         for i, (colour, _name, description) in enumerate(rows):
             y = 152 + i * 48
             role = ("grunt", "turret", "shielder",
-                    "commander", "bomber")[i]
+                    "commander", "bomber", "roamer")[i]
             surface.blit(self.enemy_help_icon(role), (60, y - 12))
             surface.blit(self.text(self.font_small, _name, colour),
                          (114, y - 2))
@@ -2101,12 +2128,12 @@ class RenderMixin:
             self.font_tiny,
             "TURRET RETICLES LOCK WHERE THE SHIP WAS. "
             "MOVE AFTER THE LOCK TO DODGE.", UI_DIM)
-        surface.blit(note, (WIDTH // 2 - note.get_width() // 2, 430))
+        surface.blit(note, (WIDTH // 2 - note.get_width() // 2, 442))
         note2 = self.text(
             self.font_tiny,
             "SHIELDERS AND TURRETS COUNT AS HITS BUT ONLY KILLS BUILD CHAINS.",
             UI_DIM)
-        surface.blit(note2, (WIDTH // 2 - note2.get_width() // 2, 456))
+        surface.blit(note2, (WIDTH // 2 - note2.get_width() // 2, 466))
 
     def _draw_help_waves(self, surface: pygame.Surface, header) -> None:
         rows = (

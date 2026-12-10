@@ -14,6 +14,10 @@
 - Mode selection is `1` Standard / `2` Classic; Daily remains available as a
   score-screen tab.
 
+### UI and help
+- The enemies help page now includes the bouncing, fading roamer badge with
+  its points range and a fallback icon when the avatar sheet is unavailable.
+
 ## 2026-12-09
 
 ### Scoring and flow

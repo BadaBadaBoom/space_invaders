@@ -744,6 +744,9 @@ def check_help() -> None:
     assert game.wave_help_icon("convoy") is game.wave_help_icon("convoy")
     assert game.boss_help_icon("hive").get_width() == 100
     assert game.scoring_help_icon("grade") is game.scoring_help_icon("grade")
+    roamer = game.enemy_help_icon("roamer")
+    assert game.enemy_help_icon("roamer") is roamer
+    assert roamer.get_size() == (ALIEN_W + 12, ALIEN_H + 22)
 
     for kind in POWERUP_KINDS:
         assert kind in POWERUP_LABELS and kind in POWERUP_COLORS
