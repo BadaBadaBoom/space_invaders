@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from assets import make_pulp_background  # noqa: E402
+from assets import load_avatar_tiles, make_pulp_background  # noqa: E402
 from config import (  # noqa: E402
     ALIEN_BULLET_SPEED,
     ALIEN_W,
@@ -52,8 +52,8 @@ from modes import today_key  # noqa: E402
 FPS = 30
 DURATION = 30.0
 OUT_W, OUT_H = 1920, 1080
-GAME_TITLE = "STARFALL INVASION"
-GAME_TAGLINE = "THE STARS ARE FALLING"
+GAME_TITLE = "FACE MASQUERADERS"
+GAME_TAGLINE = "THEY CAME TO MASQUERADE. THEY STAYED TO INVADE."
 SCENES = (
     ("title", 2.5),
     ("standard", 5.0),
@@ -421,78 +421,236 @@ def draw_opening_card(frame: pygame.Surface, t: float, game: Game) -> None:
     frame.blit(note, (OUT_W // 2 - note.get_width() // 2, 640))
 
 
+_PULP_FACES: list[pygame.Surface] = []
+
+
+def _outlined_text(font: pygame.font.Font, text: str,
+                   fill: tuple[int, int, int],
+                   outline: tuple[int, int, int],
+                   width: int = 2) -> pygame.Surface:
+    base = font.render(text, True, fill)
+    out = font.render(text, True, outline)
+    surface = pygame.Surface((base.get_width() + width * 2,
+                              base.get_height() + width * 2),
+                             pygame.SRCALPHA)
+    for dx in range(-width, width + 1, max(1, width)):
+        for dy in range(-width, width + 1, max(1, width)):
+            surface.blit(out, (dx + width, dy + width))
+    surface.blit(base, (width, width))
+    return surface
+
+
+def _masked_face(surface: pygame.Surface, cx: int, cy: int,
+                 size: int, face_index: int) -> None:
+    if _PULP_FACES:
+        face = _PULP_FACES[face_index % len(_PULP_FACES)]
+        face = pygame.transform.smoothscale(face, (size, size))
+        rect = face.get_rect(center=(cx, cy))
+        surface.blit(face, rect)
+    else:
+        pygame.draw.circle(surface, (100, 180, 170), (cx, cy), size // 2)
+        pygame.draw.circle(surface, (245, 225, 180), (cx, cy),
+                           size // 2, 3)
+    pygame.draw.circle(surface, (236, 196, 116), (cx, cy),
+                       size // 2 + 4, 3)
+    mask_w, mask_h = int(size * 0.68), int(size * 0.24)
+    mask = pygame.Rect(cx - mask_w // 2, cy - int(size * 0.10),
+                       mask_w, mask_h)
+    pygame.draw.ellipse(surface, (12, 12, 18), mask)
+    pygame.draw.ellipse(surface, (236, 196, 116), mask, 2)
+    pygame.draw.line(surface, (236, 196, 116),
+                     (mask.left + 8, mask.centery),
+                     (mask.right - 8, mask.centery), 1)
+    for dx in (-mask_w // 4, mask_w // 4):
+        eye = pygame.Rect(cx + dx - 8, mask.centery - 5, 16, 10)
+        pygame.draw.ellipse(surface, (240, 244, 255), eye)
+        pygame.draw.circle(surface, (20, 20, 24),
+                           (eye.centerx, eye.centery), 3)
+
+
+def _paint_pulp_cover() -> pygame.Surface:
+    w, h = 660, 990
+    cover = pygame.Surface((w, h))
+    cover.fill((226, 207, 163))
+    rng = random.Random(78)
+
+    # Paper grain, print specks and a worn spine.
+    for _ in range(4200):
+        x, y = rng.randrange(w), rng.randrange(h)
+        shade = rng.randrange(95, 190)
+        cover.set_at((x, y), (shade, shade - 18, shade - 36))
+    pygame.draw.rect(cover, (28, 24, 30), (0, 0, w, h), 5)
+    pygame.draw.rect(cover, (147, 54, 46), (14, 14, w - 28, h - 28), 2)
+    spine = pygame.Surface((34, h), pygame.SRCALPHA)
+    for x in range(34):
+        alpha = int(85 * (1 - x / 34))
+        pygame.draw.line(spine, (40, 24, 20, alpha), (x, 0), (x, h))
+    cover.blit(spine, (0, 0))
+    for x in (150, 506):
+        pygame.draw.line(cover, (195, 172, 132), (x, 80), (x, 900), 1)
+
+    tiny_font = pygame.font.SysFont("dejavuserif,serif", 15, bold=True)
+    title_font = pygame.font.SysFont("dejavuserif,serif", 92, bold=True)
+    sub_font = pygame.font.SysFont("dejavuserif,serif", 52, bold=True)
+    tag_font = pygame.font.SysFont("dejavuserif,serif", 21, bold=True)
+    pub_font = pygame.font.SysFont("dejavuserif,serif", 16, bold=True)
+
+    top = tiny_font.render("A NOVEL OF THE FUTURE", True, (72, 55, 45))
+    cover.blit(top, (w // 2 - top.get_width() // 2, 24))
+    face = _outlined_text(title_font, "FACE", (244, 220, 160),
+                          (41, 31, 34), 3)
+    cover.blit(face, (w // 2 - face.get_width() // 2, 48))
+    sub = _outlined_text(sub_font, "MASQUERADERS", (196, 64, 52),
+                         (41, 31, 34), 2)
+    cover.blit(sub, (w // 2 - sub.get_width() // 2, 154))
+
+    art = pygame.Rect(36, 230, w - 72, 488)
+    for y in range(art.height):
+        t = y / max(1, art.height - 1)
+        colour = (int(8 + 12 * t), int(20 + 28 * t), int(38 + 20 * t))
+        pygame.draw.line(cover, colour,
+                         (art.x, art.y + y), (art.right, art.y + y))
+    for _ in range(120):
+        x = rng.randrange(art.left, art.right)
+        y = rng.randrange(art.top, art.bottom)
+        shade = rng.randrange(120, 245)
+        cover.set_at((x, y), (shade, shade, min(255, shade + 30)))
+    planet = (art.centerx + 120, art.centery + 10)
+    pygame.draw.circle(cover, (180, 76, 48), planet, 145)
+    pygame.draw.circle(cover, (222, 122, 72), planet, 145, 5)
+    pygame.draw.ellipse(cover, (236, 186, 112),
+                        (planet[0] - 205, planet[1] - 58, 410, 116), 4)
+    pygame.draw.ellipse(cover, (86, 150, 156),
+                        (planet[0] - 185, planet[1] - 42, 370, 84), 2)
+    pygame.draw.circle(cover, (120, 216, 206),
+                       (planet[0] - 40, planet[1] - 48), 4)
+    pygame.draw.circle(cover, (245, 224, 160),
+                       (planet[0] + 70, planet[1] + 40), 3)
+
+    _masked_face(cover, art.centerx - 135, art.centery + 100, 178, 2)
+    _masked_face(cover, art.centerx + 2, art.centery + 38, 220, 4)
+    _masked_face(cover, art.centerx + 150, art.centery + 118, 166, 5)
+
+    # Halftone print texture over the painted panel.
+    dots = pygame.Surface((art.w, art.h), pygame.SRCALPHA)
+    for y in range(0, art.h, 5):
+        for x in range(0, art.w, 5):
+            pygame.draw.circle(dots, (20, 20, 30, 22), (x, y), 1)
+    cover.blit(dots, art.topleft)
+    pygame.draw.rect(cover, (240, 218, 172), art, 2)
+
+    tag1 = tag_font.render("THEY CAME TO MASQUERADE.", True, (43, 35, 38))
+    tag2 = tag_font.render("THEY STAYED TO INVADE.", True, (150, 50, 44))
+    cover.blit(tag1, (w // 2 - tag1.get_width() // 2, 742))
+    cover.blit(tag2, (w // 2 - tag2.get_width() // 2, 773))
+    pygame.draw.line(cover, (147, 54, 46), (110, 830), (w - 110, 830), 2)
+    pub = pub_font.render("NOVA PRESS", True, (43, 35, 38))
+    cover.blit(pub, (58, 902))
+    code = pub_font.render("X-148", True, (43, 35, 38))
+    cover.blit(code, (w - code.get_width() - 58, 902))
+    note = tiny_font.render("COMPLETE AND UNABRIDGED", True, (90, 68, 52))
+    cover.blit(note, (w // 2 - note.get_width() // 2, 930))
+
+    price = pygame.Surface((72, 72), pygame.SRCALPHA)
+    pygame.draw.circle(price, (238, 216, 170), (36, 36), 30)
+    pygame.draw.circle(price, (147, 54, 46), (36, 36), 30, 2)
+    price_text = pub_font.render("35¢", True, (43, 35, 38))
+    price.blit(price_text, (36 - price_text.get_width() // 2,
+                            36 - price_text.get_height() // 2))
+    cover.blit(price, (w - 92, 26))
+
+    # A softly worn lower corner.
+    for _ in range(24):
+        x = rng.randrange(w - 130, w)
+        y = rng.randrange(h - 30, h)
+        cover.set_at((x, y), (200, 178, 140))
+    return cover
+
+
 def draw_end_card(frame: pygame.Surface, t: float) -> None:
-    """Movie-trailer credits for the game's cast and crew."""
-    frame.fill((5, 8, 20))
+    """Pulp paperback cover meets movie-trailer billing block."""
+    for y in range(OUT_H):
+        t = y / max(1, OUT_H - 1)
+        colour = (int(5 + 10 * t), int(9 + 12 * t), int(20 + 12 * t))
+        pygame.draw.line(frame, colour, (0, y), (OUT_W, y))
     star = random.Random(6)
-    for _ in range(180):
+    for _ in range(160):
         x = star.randrange(OUT_W)
         y = star.randrange(OUT_H)
-        shade = star.randrange(45, 190)
-        pygame.draw.rect(frame, (shade, shade, min(255, shade + 30)),
-                         (x, y, 1 + (shade > 130), 1 + (shade > 150)))
-    glow = pygame.Surface((OUT_W, 340), pygame.SRCALPHA)
-    for y in range(340):
-        alpha = int(32 * (1 - abs(y - 170) / 170))
-        pygame.draw.line(glow, (20, 80, 100, alpha), (0, y), (OUT_W, y))
-    frame.blit(glow, (0, 40))
+        shade = star.randrange(45, 180)
+        frame.set_at((x, y), (shade, shade, min(255, shade + 25)))
+    glow = pygame.Surface((OUT_W, OUT_H), pygame.SRCALPHA)
+    for radius in range(520, 100, -24):
+        alpha = int(8 + (520 - radius) * 0.06)
+        pygame.draw.ellipse(glow, (170, 108, 66, alpha),
+                            (180 - radius, 120 - radius // 2,
+                             radius * 2, radius * 2))
+    frame.blit(glow, (0, 0))
 
-    tiny = pygame.font.SysFont("dejavusansmono,monospace", 17)
-    head = pygame.font.SysFont("dejavusansmono,monospace", 21, bold=True)
-    name = pygame.font.SysFont("dejavusansmono,monospace", 25)
-    title_font = pygame.font.SysFont(
-        "dejavusansmono,monospace", 82, bold=True)
-    tag_font = pygame.font.SysFont(
-        "dejavusansmono,monospace", 26, bold=True)
-    cta = pygame.font.SysFont("dejavusansmono,monospace", 31, bold=True)
-    url_font = pygame.font.SysFont("dejavusansmono,monospace", 23)
+    cover = _paint_pulp_cover()
+    shadow = pygame.Surface(cover.get_size(), pygame.SRCALPHA)
+    shadow.fill((0, 0, 0, 150))
+    frame.blit(shadow, (82, 58))
+    frame.blit(cover, (64, 42))
 
-    top = tiny.render("A BADABADABOOM PRODUCTION", True, (145, 160, 200))
-    frame.blit(top, (OUT_W // 2 - top.get_width() // 2, 48))
-    title = title_font.render(GAME_TITLE, True, (255, 242, 202))
-    frame.blit(title, (OUT_W // 2 - title.get_width() // 2, 92))
-    tagline = tag_font.render(GAME_TAGLINE, True, (255, 218, 120))
-    frame.blit(tagline, (OUT_W // 2 - tagline.get_width() // 2, 190))
-    pygame.draw.line(frame, (255, 218, 120), (530, 244), (1390, 244), 2)
+    tiny = pygame.font.SysFont("dejavusanscondensed,sans", 17)
+    head = pygame.font.SysFont(
+        "dejavusanscondensed,sans", 20, bold=True)
+    name = pygame.font.SysFont("dejavusanscondensed,sans", 24)
+    title_font = pygame.font.SysFont("dejavuserif,serif", 62, bold=True)
+    tag_font = pygame.font.SysFont("dejavuserif,serif", 22, bold=True)
+    cta = pygame.font.SysFont(
+        "dejavusanscondensed,sans", 29, bold=True)
+    url_font = pygame.font.SysFont("dejavusansmono,monospace", 21)
 
-    left_x, right_x = 610, 1310
+    x = 850
+    top = tiny.render("A BADABADABOOM PICTURE", True, (150, 160, 190))
+    frame.blit(top, (x, 74))
+    title = title_font.render(GAME_TITLE, True, (244, 221, 166))
+    frame.blit(title, (x, 104))
+    tagline = tag_font.render(GAME_TAGLINE, True, (220, 112, 78))
+    frame.blit(tagline, (x, 190))
+    pygame.draw.line(frame, (214, 166, 98), (x, 246), (1860, 246), 2)
+
+    left_x, right_x = 1040, 1580
     y = 286
     for text, font, colour in (
-            ("STARRING", head, (255, 218, 120)),
-            ("THE LAST PILOT", name, (240, 245, 255)),
-            ("THE SQUID", name, (240, 245, 255)),
-            ("THE CRAB & THE OCTOPUS", name, (240, 245, 255)),
-            ("THE ROAMERS", name, (240, 245, 255)),
-            ("THE CAPITAL SHIPS", name, (240, 245, 255))):
+            ("STARRING", head, (230, 178, 94)),
+            ("THE LAST PILOT", name, (238, 242, 255)),
+            ("THE SQUID", name, (238, 242, 255)),
+            ("THE CRAB & THE OCTOPUS", name, (238, 242, 255)),
+            ("THE ROAMERS", name, (238, 242, 255)),
+            ("THE CAPITAL SHIPS", name, (238, 242, 255))):
         label = font.render(text, True, colour)
         frame.blit(label, (left_x - label.get_width() // 2, y))
-        y += 39
+        y += 38
     y = 286
     for text, font, colour in (
-            ("DIRECTED BY", head, (255, 218, 120)),
-            ("PROCEDURAL CHAOS", name, (240, 245, 255)),
-            ("MUSIC BY", head, (255, 218, 120)),
-            ("THE SYNTH ENGINE", name, (240, 245, 255)),
-            ("COVER ART BY", head, (255, 218, 120)),
-            ("1960s PULP", name, (240, 245, 255))):
+            ("DIRECTED BY", head, (230, 178, 94)),
+            ("PROCEDURAL CHAOS", name, (238, 242, 255)),
+            ("MUSIC BY", head, (230, 178, 94)),
+            ("THE SYNTH ENGINE", name, (238, 242, 255)),
+            ("COVER ART BY", head, (230, 178, 94)),
+            ("1960s PULP", name, (238, 242, 255)),
+            ("SPECIAL APPEARANCE", head, (230, 178, 94)),
+            ("THE MYSTERY SAUCER", name, (238, 242, 255))):
         label = font.render(text, True, colour)
         frame.blit(label, (right_x - label.get_width() // 2, y))
-        y += 39
-
+        y += 38
     cast = tiny.render(
         "WITH TURRETS · SHIELDERS · COMMANDERS · BOMBERS · MINES",
-        True, (145, 160, 200))
-    frame.blit(cast, (OUT_W // 2 - cast.get_width() // 2, 535))
+        True, (130, 140, 180))
+    frame.blit(cast, (x, 560))
 
-    play = cta.render("PLAY FREE ON GITHUB", True, (255, 218, 120))
+    play = cta.render("PLAY FREE ON GITHUB", True, (244, 208, 116))
     url = url_font.render("github.com/BadaBadaBoom/space_invaders",
-                          True, (150, 225, 255))
-    plate = tiny.render("WINDOWS  ·  macOS  ·  LINUX", True, (150, 160, 200))
-    sig = tiny.render("A 30-SECOND TRAILER", True, (90, 100, 140))
-    frame.blit(play, (OUT_W // 2 - play.get_width() // 2, 700))
-    frame.blit(url, (OUT_W // 2 - url.get_width() // 2, 750))
-    frame.blit(plate, (OUT_W // 2 - plate.get_width() // 2, 795))
-    frame.blit(sig, (OUT_W // 2 - sig.get_width() // 2, 840))
+                          True, (142, 214, 238))
+    plate = tiny.render("WINDOWS  ·  macOS  ·  LINUX", True, (135, 145, 180))
+    sig = tiny.render("A 30-SECOND TRAILER", True, (88, 96, 132))
+    frame.blit(play, (x, 690))
+    frame.blit(url, (x, 738))
+    frame.blit(plate, (x, 786))
+    frame.blit(sig, (x, 826))
 
 
 _END_SPRITES: list[pygame.Surface] = []
@@ -504,6 +662,8 @@ def prepare_end_sprites(game: Game) -> None:
         sprite = game.classic_invader_sprite(row, 0)
         _END_SPRITES.append(pygame.transform.scale(
             sprite, (sprite.get_width() * 3, sprite.get_height() * 3)))
+    del _PULP_FACES[:]
+    _PULP_FACES.extend(tile for tile, _palette in load_avatar_tiles(size=190))
 
 
 def pick_music_offset(path: Path, duration: float) -> float:

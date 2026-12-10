@@ -19,13 +19,13 @@
   its points range and a fallback icon when the avatar sheet is unavailable.
 
 ### Trailer
-- Added a 30-second **STARFALL INVASION** trailer at
+- Added a 30-second **FACE MASQUERADERS** trailer at
   `docs/trailer/space_invaders_trailer.mp4` covering Standard, Classic, the
   field guide, leaderboards, power-ups, roamers and a capital-ship fight.
   Gameplay scenes run the real collision loop, so kills, bunker erosion,
   life loss and boss damage are genuine.
-- Closing card is movie-style cast/crew credits; the opening card uses the
-  STARFALL INVASION title, and the no-Python line is gone.
+- Closing card mixes movie-trailer cast/crew credits with a worn 1960s pulp
+  paperback cover; the no-Python line is gone.
 - Added `tools/make_trailer.py` to rerender the trailer deterministically on
   the focused monitor.
 
