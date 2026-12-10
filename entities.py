@@ -15,6 +15,9 @@ from config import (
     DRIFTER_LIFE,
     DRIFTER_POINTS,
     DRIFTER_POINTS_MIN,
+    MINE_FALL_SPEED,
+    MINE_LIFE,
+    MINE_SIZE,
     PLAYER_H,
     PLAYER_W,
     PLAYER_Y,
@@ -79,11 +82,12 @@ class Alien:
     diving: bool = False
     vx: float = 0.0
     vy: float = 0.0
-    role: str = "grunt"      # "grunt", "turret", or "shielder"
+    role: str = "grunt"      # grunt, turret, shielder, commander, or bomber
     armor: int = 0           # extra shield hits before the alien dies
     charge: float = 0.0      # turret aim telegraph, seconds left
     aim_x: float = 0.0
     aim_y: float = 0.0
+    drop_timer: float = 0.0  # bomber's countdown to the next mine
 
     def rect(self) -> pygame.Rect:
         return pygame.Rect(int(self.x), int(self.y), ALIEN_W, ALIEN_H)
@@ -143,6 +147,19 @@ class Drifter:
 
 
 @dataclass
+class Mine:
+    """A slow bomber payload: shootable, and it cracks bunkers on contact."""
+
+    x: float
+    y: float
+    vy: float = MINE_FALL_SPEED
+    life: float = MINE_LIFE
+
+    def rect(self) -> pygame.Rect:
+        return pygame.Rect(int(self.x), int(self.y), MINE_SIZE, MINE_SIZE)
+
+
+@dataclass
 class Ufo:
     """The mystery saucer that crosses the top of the arena."""
 
@@ -150,6 +167,7 @@ class Ufo:
     y: float
     vx: float
     points: int
+    escort: bool = False     # convoy saucer always drops a capsule
 
     def rect(self) -> pygame.Rect:
         return pygame.Rect(int(self.x), int(self.y), UFO_W, UFO_H)

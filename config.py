@@ -65,9 +65,52 @@ SHIELDER_ARMOR = 1              # extra hits a shielder absorbs
 SHIELDER_POINTS_BONUS = 15
 SIEGE_FIRE_SCALE = 0.65         # alien fire interval multiplier on siege waves
 
+# Commander: a back-row priority target that speeds up ordinary fire.
+COMMANDER_START_WAVE = 6
+COMMANDER_ROW = 0
+COMMANDER_COL = 3
+COMMANDER_AURA_SCALE = 0.85     # ordinary fire interval while it lives
+COMMANDER_BULLET_SCALE = 1.12   # ordinary bolt speed while it lives
+COMMANDER_POINTS_BONUS = 25
+
+# Bomber: drops slow, shootable mines that can crack bunkers.
+BOMBER_START_WAVE = 8
+BOMBER_ROW = ROWS // 2
+BOMBER_COL = 5
+BOMBER_FIRST_DROP = (2.0, 3.2)
+BOMBER_DROP_MIN, BOMBER_DROP_MAX = 3.6, 5.8
+BOMBER_WARN_TIME = 0.55
+BOMBER_POINTS_BONUS = 20
+MINE_SIZE = 18
+MINE_FALL_SPEED = 65.0
+MINE_LIFE = 7.0
+MINE_MAX = 3
+MINE_POINTS = 25
+
+# Wave mutators: one per non-boss wave from wave 9.
+MUTATOR_START_WAVE = 9
+MUTATOR_CYCLE = ("frenzy", "overcharge", "convoy")
+MUTATOR_LABELS = {
+    "frenzy": "FRENZY",
+    "overcharge": "OVERCHARGE",
+    "convoy": "CONVOY",
+}
+MUTATOR_DETAILS = {
+    "frenzy": "DIVES COME FASTER",
+    "overcharge": "FASTER FIRE · KILLS PAY ×1.25",
+    "convoy": "ESCORT SAUCER · GUARANTEED CAPSULE",
+}
+MUTATOR_FRENZY_DIVE_SCALE = 0.70
+MUTATOR_OVERCHARGE_FIRE_SCALE = 0.85
+MUTATOR_OVERCHARGE_SCORE_SCALE = 1.25
+MUTATOR_CONVOY_UFO_DELAY = 0.35
+
 TURRET_BULLET_COLOR = (255, 176, 92)
 TURRET_CORE_COLOR = (255, 224, 150)
 SHIELDER_COLOR = (140, 235, 255)
+COMMANDER_COLOR = (255, 214, 120)
+BOMBER_COLOR = (255, 132, 104)
+MINE_COLOR = (255, 104, 88)
 
 PLAYER_BULLET_SPEED = 620.0
 ALIEN_BULLET_SPEED = 250.0

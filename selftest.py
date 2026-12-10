@@ -21,9 +21,17 @@ from config import (
     BOSS_SCORE_BASE,
     BOSS_W,
     BOSS_Y,
+    BOMBER_COL,
+    BOMBER_POINTS_BONUS,
+    BOMBER_ROW,
+    BOMBER_START_WAVE,
     CHAIN_MAX_MULTIPLIER,
     COLS,
     COMBO_WINDOW,
+    COMMANDER_COL,
+    COMMANDER_POINTS_BONUS,
+    COMMANDER_ROW,
+    COMMANDER_START_WAVE,
     COVER_FADE_TIME,
     DASH_COOLDOWN,
     DASH_SPEED,
@@ -48,7 +56,13 @@ from config import (
     LEADERBOARD_SIZE,
     LEADERBOARD_ROWS,
     LEFT_WALL,
+    MINE_MAX,
+    MINE_POINTS,
+    MINE_SIZE,
     MUZZLE_FLASH_TIME,
+    MUTATOR_FRENZY_DIVE_SCALE,
+    MUTATOR_OVERCHARGE_SCORE_SCALE,
+    MUTATOR_START_WAVE,
     PINCER_GAP,
     PLAYER_BULLET_SPEED,
     PLAYER_FIRE_COOLDOWN,
@@ -102,7 +116,7 @@ from config import (
     WIDTH,
 )
 from deps import metal, np
-from entities import Alien, Bullet, Drifter, PowerUp, Shield, Ufo
+from entities import Alien, Bullet, Drifter, Mine, PowerUp, Shield, Ufo
 from game import Game
 from leaderboard import Leaderboard, _score_order
 from render import alien_look
@@ -126,6 +140,7 @@ def selftest(seconds: float) -> int:
     check_shields(scores)
     check_flow()
     check_wave_scripts()
+    check_archetypes_and_mutators()
     check_scoring()
     check_invincible()
     check_help()
@@ -380,6 +395,176 @@ def check_wave_scripts() -> None:
                                      (255, 255, 255))
         assert title.get_width() <= WIDTH - 24, (
             f"{game.wave_intro_title!r} is too wide for the card")
+
+
+def check_archetypes_and_mutators() -> None:
+    """Commander, bomber mines, and the three later wave mutators."""
+    game = Game(seed=91)
+    game.start()
+
+    # Commander: one back-row target, faster ordinary fire while alive.
+    game.wave = COMMANDER_START_WAVE
+    game.spawn_wave()
+    commander = next(a for a in game.aliens if a.role == "commander")
+    assert commander.row == COMMANDER_ROW and commander.col == COMMANDER_COL
+    assert game.commander_alive()
+    scale_with_aura = game.alien_fire_scale()
+    commander.alive = False
+    assert not game.commander_alive()
+    assert game.alien_fire_scale() > scale_with_aura
+
+    # The commander pays its bonus when shot.
+    game.wave = COMMANDER_START_WAVE
+    game.spawn_wave()
+    game.wave_intro_time = 0.0
+    commander = next(a for a in game.aliens if a.role == "commander")
+    commander.x, commander.y = 400, 300
+    game.score = 0
+    game.player_bullets = [Bullet(404, 304, -PLAYER_BULLET_SPEED, True)]
+    game.check_collisions()
+    assert not commander.alive
+    assert game.score == ROW_POINTS[commander.row] + COMMANDER_POINTS_BONUS
+    game.draw(game.canvas)
+
+    # Bomber: one mid-row alien drops bounded, shootable mines.
+    game.wave = BOMBER_START_WAVE
+    game.spawn_wave()
+    assert game.wave_script == "siege"
+    bomber = next(a for a in game.aliens if a.role == "bomber")
+    assert bomber.row == BOMBER_ROW and bomber.col == BOMBER_COL
+    assert bomber.drop_timer > 0
+    game.wave_intro_time = 0.0
+    game.mines = []
+    bomber.drop_timer = 0.0
+    game.update_bombers(1 / 60)
+    assert len(game.mines) == 1, "bomber dropped no mine"
+    game.draw(game.canvas)      # bomb-bay and mine sprites paint
+
+    # A shot mine pays MINE_POINTS and is consumed.
+    mine = game.mines[0]
+    mine.x, mine.y = 400, 300
+    game.score = 0
+    game.shots_hit = 0
+    game.combo = 0
+    game.combo_time = 0.0
+    game.player_bullets = [Bullet(404, 304, -PLAYER_BULLET_SPEED, True)]
+    game.check_collisions()
+    assert not game.mines
+    assert game.score == MINE_POINTS
+    assert game.shots_hit == 1
+
+    # The bomber holds fire once the mine field is full.
+    game.mines = [Mine(120 + i * 24, 300) for i in range(MINE_MAX)]
+    bomber.drop_timer = 0.0
+    game.update_bombers(1 / 60)
+    assert len(game.mines) == MINE_MAX
+    game.mines = []
+
+    # Mines crack bunkers and cost a life on contact.
+    bunker = game.shields[0]
+    game.mines = [Mine(bunker.x + bunker.width / 2 - MINE_SIZE / 2,
+                       bunker.y - 8)]
+    before = bunker.alive_cells()
+    game.update_mines(0.5)
+    assert bunker.alive_cells() < before
+    assert not game.mines
+
+    game.mines = [Mine(game.player.x, game.player.y)]
+    game.lives = 3
+    game.player.invulnerable = 0.0
+    game.invincible = False
+    game.check_collisions()
+    assert game.lives == 2 and not game.mines
+
+    # Mutator rotation skips boss waves and resumes cleanly.
+    game = Game(seed=92)
+    game.start()
+    assert game.wave_mutator_for(MUTATOR_START_WAVE - 1) == ""
+    assert game.wave_mutator_for(MUTATOR_START_WAVE) == "frenzy"
+    assert game.wave_mutator_for(10) == ""
+    assert game.wave_mutator_for(11) == "overcharge"
+    assert game.wave_mutator_for(12) == "convoy"
+    assert game.wave_mutator_for(13) == "frenzy"
+    assert game.wave_mutator_for(15) == ""
+    assert game.wave_mutator_for(16) == "convoy"
+
+    # FRENZY shortens dive waits and announces itself.
+    game.wave = 9
+    game.spawn_wave()
+    assert game.wave_mutator == "frenzy"
+    assert game.dive_interval_scale() == MUTATOR_FRENZY_DIVE_SCALE
+    game.begin_wave_intro(cleared=False)
+    assert "FRENZY" in game.wave_intro_subtitle
+    assert "DIVES COME FASTER" in game.wave_intro_detail
+    title = game.font_big.render(game.wave_intro_title, True, (255, 255, 255))
+    assert title.get_width() <= WIDTH - 24
+    detail = game.font_tiny.render(game.wave_intro_detail, True,
+                                   (255, 255, 255))
+    assert detail.get_width() <= WIDTH - 24
+    game.draw(game.canvas)
+
+    # OVERCHARGE lifts both ordinary fire and kill payouts.
+    game.wave = 11
+    game.spawn_wave()
+    assert game.wave_mutator == "overcharge"
+    assert game.score_scale() == MUTATOR_OVERCHARGE_SCORE_SCALE
+    target = next(a for a in game.aliens if a.role == "grunt")
+    target.x, target.y = 400, 300
+    game.score = 0
+    game.combo = 0
+    game.combo_time = 0.0
+    game.player_bullets = [Bullet(404, 304, -PLAYER_BULLET_SPEED, True)]
+    game.check_collisions()
+    expected = int(ROW_POINTS[target.row]
+                   * MUTATOR_OVERCHARGE_SCORE_SCALE + 0.5)
+    assert game.score == expected
+    game.begin_wave_intro(cleared=False)
+    assert "OVERCHARGE" in game.wave_intro_subtitle
+    detail = game.font_tiny.render(game.wave_intro_detail, True,
+                                   (255, 255, 255))
+    assert detail.get_width() <= WIDTH - 24
+    game.draw(game.canvas)
+
+    # The cleared-wave card also names the new mutator without overflowing.
+    game.last_wave_detail = "ACC 100%    BEST ×8    99.9s"
+    game.last_wave_medal = "gold"
+    game.last_wave_bonus = 500
+    game.begin_wave_intro(cleared=True)
+    assert "OVERCHARGE" in game.wave_intro_detail
+    detail = game.font_tiny.render(game.wave_intro_detail, True,
+                                   (255, 255, 255))
+    assert detail.get_width() <= WIDTH - 24
+
+    # CONVOY sends an escort saucer that always leaves a capsule.
+    game.wave = 12
+    game.spawn_wave()
+    assert game.wave_mutator == "convoy"
+    assert game.ufo is None and game.ufo_timer <= 0.35
+    game.update_ufo(0.4)
+    assert game.ufo is not None and game.ufo.escort
+    game.powerups = []
+    game.hit_ufo()
+    assert game.powerups, "convoy saucer dropped no capsule"
+    game.begin_wave_intro(cleared=False)
+    assert "CONVOY" in game.wave_intro_subtitle
+    detail = game.font_tiny.render(game.wave_intro_detail, True,
+                                   (255, 255, 255))
+    assert detail.get_width() <= WIDTH - 24
+    game.begin_wave_intro(cleared=True)
+    assert "CONVOY" in game.wave_intro_detail
+    detail = game.font_tiny.render(game.wave_intro_detail, True,
+                                   (255, 255, 255))
+    assert detail.get_width() <= WIDTH - 24
+
+    # The first commander and bomber introductions carry a short hint.
+    game.wave = COMMANDER_START_WAVE
+    game.spawn_wave()
+    game.begin_wave_intro(cleared=False)
+    assert "COMMANDER" in game.wave_intro_detail
+    game.wave = BOMBER_START_WAVE
+    game.spawn_wave()
+    game.begin_wave_intro(cleared=False)
+    assert "BOMBER" in game.wave_intro_detail
 
 
 def check_scoring() -> None:

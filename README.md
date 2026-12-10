@@ -316,19 +316,42 @@ resumes after every capital ship.
 | `TURRET NEST` | Three back-row **turrets** lock on with a 0.55 s orange reticle, then fire an aimed amber bolt at where the ship was. |
 | `BUNKER SIEGE` | The classic cast fires much more often: ordinary fire intervals are multiplied by 0.65. |
 
-Three archetypes share the same silhouette language:
+Five archetypes share the same silhouette language:
 
 | Archetype | Look | Behaviour | Points |
 | --- | --- | --- | --- |
 | Grunt | row-coloured invader | classic march and straight-down fire | row value |
 | Turret | orange core and lock ring | aimed shots, one charging at a time | row value + 10 |
 | Shielder | cyan frontal plate | absorbs one hit; the plate disappears, then the second hit kills | row value + 15 |
+| Commander | gold crown and underglow | from wave 6, speeds ordinary fire and bolts while alive | row value + 25 |
+| Bomber | three red bomb-bay lights | from wave 8, drops slow mines that crack bunkers | row value + 20 |
 
 The turret's reticle is locked when the charge begins, so moving after the
 lock dodges the shot. Turret shots can still hit a bunker on the way down.
 Armour hits count as shots on target but do not start or extend a kill chain;
 only the killing hit scores and chains. The fleet map in the HUD tints turrets
-orange and shielders cyan, so you can find them after the intro card is gone.
+orange, shielders cyan, commanders gold and bombers red, so you can find them
+after the intro card is gone.
+
+Bomber mines are shootable for **25 points**, fall slowly, expire after seven
+seconds, and blast a crater if they touch a bunker. Touching one costs a life;
+dashing through one destroys it safely. At most three are allowed on screen so
+the field never turns into a mine maze.
+
+## Wave mutators
+
+From wave 9, every non-boss wave adds one mutator on top of its script. Boss
+waves do not consume a slot. The intro card and the gold HUD tag name it.
+
+| Mutator | Effect |
+| --- | --- |
+| `FRENZY` | Dive intervals shrink to 70%, so kamikaze groups arrive much sooner. |
+| `OVERCHARGE` | Ordinary fire intervals shrink to 85%, but every chained kill pays ×1.25. |
+| `CONVOY` | A gold-ringed escort saucer arrives with the wave and always drops a capsule when shot. |
+
+Mutators only change timing, score, or a single extra saucer. They do not add
+permanent power, and the ordinary fire interval still has its usual 0.28 s
+floor even when mutators and the commander aura stack.
 
 ## Power-ups
 
@@ -504,7 +527,9 @@ present loop roughly halved, with the draw pass about twice as fast.
   falls; the group grows from one to five as the waves climb
 - **Enemy archetypes and wave scripts** (see below): wave 1 stays classic;
   later non-boss waves rotate a pincer corridor guarded by shielders, a turret
-  nest with telegraphed aimed shots, and a bunker siege with heavier fire
+  nest with telegraphed aimed shots, and a bunker siege with heavier fire.
+  Commanders buff fire from wave 6, bombers drop mines from wave 8, and
+  FRENZY / OVERCHARGE / CONVOY mutators layer on from wave 9
 - **Power-up capsules**: some alien kills drop a falling capsule for rapid
   fire, triple shot or a bunker repair
 - **A boss every fifth wave**: a warning card, a slide-in entrance, a
@@ -658,7 +683,11 @@ window, burst over held input, wall clamp, cooldown, invulnerability and
 dash-through kills), the wave scripts (the pincer gap and its shielders,
 shield armour absorbing exactly one hit, the turret lock and aimed shot, the
 siege fire multiplier, script-free boss waves, and intro-card title fit), the
-flow beats (wave cards freeze and release the sim, the
+commander and bomber (aura removal, bonus payouts, mine drops, shooting mines,
+bunker damage, player contact and the three-mine cap), the mutators (FRENZY
+dive scaling, OVERCHARGE score rounding, CONVOY's guaranteed capsule, the
+boss-safe rotation, and intro-card fit), the flow beats (wave cards freeze and
+release the sim, the
 `+100` bonus lands after the card, the death burst and red vignette fire, the
 game-over card fades in, and the pause summary paints), the invincibility test
 toggle (enemy bullets pass through, badge collisions and the landing line
@@ -724,7 +753,15 @@ labels, `PINCER_GAP` for the corridor, `TURRET_ROW`/`TURRET_COLS` for the nest,
 `TURRET_FIRE_MIN`/`MAX`, `TURRET_AIM_TIME`, `TURRET_BULLET_SPEED` and
 `TURRET_WAVE_SCALE` for the lock and shot, `TURRET_POINTS_BONUS`,
 `SHIELDER_ARMOR` and `SHIELDER_POINTS_BONUS` for the archetypes, and
-`SIEGE_FIRE_SCALE` for the siege cadence.
+`SIEGE_FIRE_SCALE` for the siege cadence. The commander uses
+`COMMANDER_START_WAVE`, `COMMANDER_ROW`/`COL`, `COMMANDER_AURA_SCALE`,
+`COMMANDER_BULLET_SCALE` and `COMMANDER_POINTS_BONUS`. The bomber uses
+`BOMBER_START_WAVE`, `BOMBER_ROW`/`COL`, `BOMBER_FIRST_DROP`,
+`BOMBER_DROP_MIN`/`MAX`, `BOMBER_WARN_TIME` and `BOMBER_POINTS_BONUS`; its
+payload uses `MINE_SIZE`, `MINE_FALL_SPEED`, `MINE_LIFE`, `MINE_MAX` and
+`MINE_POINTS`. Mutators use `MUTATOR_START_WAVE`, `MUTATOR_CYCLE`,
+`MUTATOR_FRENZY_DIVE_SCALE`, `MUTATOR_OVERCHARGE_FIRE_SCALE`,
+`MUTATOR_OVERCHARGE_SCORE_SCALE` and `MUTATOR_CONVOY_UFO_DELAY`.
 
 Power-up capsules use `POWERUP_DROP_CHANCE`, `POWERUP_FALL_SPEED`,
 `POWERUP_RAPID_SCALE`/`TIME`, `POWERUP_TRIPLE_TIME`, and the

@@ -38,9 +38,24 @@ from config import (
     BOSS_VOLLEY_SPEED,
     BOSS_W,
     BOSS_Y,
+    BOMBER_COL,
+    BOMBER_COLOR,
+    BOMBER_DROP_MAX,
+    BOMBER_DROP_MIN,
+    BOMBER_FIRST_DROP,
+    BOMBER_POINTS_BONUS,
+    BOMBER_ROW,
+    BOMBER_START_WAVE,
     COLS,
     CHAIN_MAX_MULTIPLIER,
     COMBO_WINDOW,
+    COMMANDER_AURA_SCALE,
+    COMMANDER_BULLET_SCALE,
+    COMMANDER_COL,
+    COMMANDER_COLOR,
+    COMMANDER_POINTS_BONUS,
+    COMMANDER_ROW,
+    COMMANDER_START_WAVE,
     DASH_COOLDOWN,
     DASH_SPEED,
     DASH_TAP_WINDOW,
@@ -75,7 +90,19 @@ from config import (
     LEADERBOARD_ROWS,
     LEFT_WALL,
     MAX_PLAYER_BULLETS,
+    MINE_COLOR,
+    MINE_MAX,
+    MINE_POINTS,
+    MINE_SIZE,
     MUZZLE_FLASH_TIME,
+    MUTATOR_CONVOY_UFO_DELAY,
+    MUTATOR_CYCLE,
+    MUTATOR_DETAILS,
+    MUTATOR_FRENZY_DIVE_SCALE,
+    MUTATOR_LABELS,
+    MUTATOR_OVERCHARGE_FIRE_SCALE,
+    MUTATOR_OVERCHARGE_SCORE_SCALE,
+    MUTATOR_START_WAVE,
     PINCER_GAP,
     PLAYER_BULLET_SPEED,
     PLAYER_COLOR,
@@ -147,6 +174,7 @@ from entities import (
     Boss,
     Bullet,
     Drifter,
+    Mine,
     Player,
     PowerUp,
     Shield,
@@ -237,6 +265,7 @@ class Game(RenderMixin):
             "dive": make_tone(1150, 90, 0.12),
             "shield": make_tone(560, 55, 0.10),
             "turret": make_tone(300, 90, 0.14),
+            "mine": make_tone(210, 75, 0.12),
             "wail": make_wail(1900, 620, 420, 0.24),
             "rage": make_wail(360, 110, 520, 0.26),
         }
@@ -385,6 +414,7 @@ class Game(RenderMixin):
         self.aliens: list[Alien] = []
         self.boss: Boss | None = None
         self.wave_script = self.wave_script_for(self.wave)
+        self.wave_mutator = self.wave_mutator_for(self.wave)
         self.boss_phase = 0.0
         self.boss_flash = 0.0
         self.boss_volley = BOSS_FIRE_MAX
@@ -406,12 +436,16 @@ class Game(RenderMixin):
         self.direction = 1
         self.player_bullets.clear()
         self.alien_bullets.clear()
+        self.mines: list[Mine] = []
         self.debris: list[list[float]] = []
         self.rings: list[list[float]] = []
         self.flashes: list[list[float]] = []
         self.drifters: list[Drifter] = []
         self.drifter_timer = DRIFTER_SPAWN_DELAY
         self.dive_timer = self.rng.uniform(*DIVE_FIRST_DELAY)
+        if self.wave_mutator == "convoy":
+            self.ufo = None
+            self.ufo_timer = MUTATOR_CONVOY_UFO_DELAY
         if self.wave_script == "turret":
             self.turret_timer = (
                 self.rng.uniform(TURRET_FIRE_MIN, TURRET_FIRE_MAX)
@@ -462,6 +496,15 @@ class Game(RenderMixin):
         index = wave - 2 - prior_bosses
         return WAVE_SCRIPT_CYCLE[index % len(WAVE_SCRIPT_CYCLE)]
 
+    def wave_mutator_for(self, wave: int) -> str:
+        """One mutator per later non-boss wave, in a boss-safe rotation."""
+        if wave < MUTATOR_START_WAVE or wave % BOSS_EVERY == 0:
+            return ""
+        prior_bosses = (MUTATOR_START_WAVE - 1) // BOSS_EVERY
+        count = (wave - MUTATOR_START_WAVE + 1
+                 - (wave // BOSS_EVERY - prior_bosses))
+        return MUTATOR_CYCLE[(count - 1) % len(MUTATOR_CYCLE)]
+
     def spawn_formation(self) -> None:
         """Build the fleet, applying the wave script's shape and archetypes."""
         script = self.wave_script
@@ -478,6 +521,14 @@ class Game(RenderMixin):
                 elif (script == "turret" and row == TURRET_ROW
                       and col in TURRET_COLS):
                     role = "turret"
+                elif (self.wave >= COMMANDER_START_WAVE
+                      and row == COMMANDER_ROW and col == COMMANDER_COL):
+                    role = "commander"
+                elif (self.wave >= BOMBER_START_WAVE
+                      and row == BOMBER_ROW and col == BOMBER_COL):
+                    role = "bomber"
+                drop_timer = (self.rng.uniform(*BOMBER_FIRST_DROP)
+                              if role == "bomber" else 0.0)
                 x = (left + col * (ALIEN_W + GAP_X)
                      + (extra if col >= COLS // 2 else 0))
                 self.aliens.append(Alien(
@@ -487,6 +538,7 @@ class Game(RenderMixin):
                     y=FORMATION_TOP + row * (ALIEN_H + GAP_Y),
                     role=role,
                     armor=armor,
+                    drop_timer=drop_timer,
                 ))
 
     def spawn_boss(self) -> None:
@@ -531,6 +583,15 @@ class Game(RenderMixin):
         self.state = "playing"
         self.begin_wave_intro(cleared=False)
 
+    def wave_intro_hints(self) -> list[str]:
+        """First-appearance hints for the later archetypes."""
+        hints = []
+        if self.wave == COMMANDER_START_WAVE:
+            hints.append("COMMANDER BUFFS FIRE")
+        if self.wave == BOMBER_START_WAVE:
+            hints.append("BOMBERS DROP MINES")
+        return hints
+
     def begin_wave_intro(self, cleared: bool = False) -> None:
         """Put a short card in front of the new wave and freeze the fight."""
         boss = self.wave % BOSS_EVERY == 0
@@ -538,6 +599,7 @@ class Game(RenderMixin):
                                  else WAVE_INTRO_TIME)
         self.wave_intro_time = self.wave_intro_total
         short = WAVE_SCRIPT_SHORT.get(getattr(self, "wave_script", ""), "")
+        mutator = getattr(self, "wave_mutator", "")
         self.wave_intro_title = (f"WAVE {self.wave} · {short}" if short
                                  else f"WAVE {self.wave}")
         self.wave_intro_boss = boss
@@ -552,11 +614,25 @@ class Game(RenderMixin):
                     f"+{100 + self.last_wave_bonus}")
             else:
                 self.wave_intro_subtitle = "WAVE CLEAR · +100"
+            extras = self.wave_intro_hints()
+            if mutator:
+                extras.insert(
+                    0, f"{MUTATOR_LABELS[mutator]} · {MUTATOR_DETAILS[mutator]}")
             self.wave_intro_detail = self.last_wave_detail
+            if extras:
+                self.wave_intro_detail += "    " + " · ".join(extras)
         else:
-            self.wave_intro_subtitle = "DEFEND THE LINE"
-            self.wave_intro_detail = WAVE_SCRIPT_DETAILS.get(
-                getattr(self, "wave_script", ""), "")
+            if mutator:
+                self.wave_intro_subtitle = (
+                    f"{MUTATOR_LABELS[mutator]} · DEFEND THE LINE")
+            else:
+                self.wave_intro_subtitle = "DEFEND THE LINE"
+            parts = [WAVE_SCRIPT_DETAILS.get(
+                getattr(self, "wave_script", ""), "")]
+            if mutator:
+                parts.append(MUTATOR_DETAILS[mutator])
+            parts.extend(self.wave_intro_hints())
+            self.wave_intro_detail = " · ".join(p for p in parts if p)
         self.wave_intro_bonus = (100 + self.last_wave_bonus
                                  if cleared else 0)
         # Use the frozen intro to paint the cover for the following wave.
@@ -578,6 +654,10 @@ class Game(RenderMixin):
         return ((FORMATION_BASE_SPEED
                  + FORMATION_THINNING_SPEED * (1.0 - frac))
                 * self.wave_speed_scale())
+
+    def commander_alive(self) -> bool:
+        """The commander's aura lasts until the alien itself is destroyed."""
+        return any(a.alive and a.role == "commander" for a in self.aliens)
 
     def boss_descent_speed(self) -> float:
         """Vertical px/s matching the full formation's average drop pace."""
@@ -608,6 +688,8 @@ class Game(RenderMixin):
         self.update_shields(dt)
         self.update_alien_fire(dt)
         self.update_turrets(dt)
+        self.update_bombers(dt)
+        self.update_mines(dt)
         self.update_drifters(dt)
         self.update_ufo(dt)
         self.update_powerups(dt)
@@ -718,6 +800,11 @@ class Game(RenderMixin):
         # Marching animation: faster as the formation thins out.
         self.alien_anim += dt * (2.0 + 6.0 * (1.0 - len(alive) / (COLS * ROWS)))
 
+    def dive_interval_scale(self) -> float:
+        """FRENZY shortens the wait between kamikaze groups."""
+        return (MUTATOR_FRENZY_DIVE_SCALE
+                if self.wave_mutator == "frenzy" else 1.0)
+
     def update_divers(self, dt: float) -> None:
         """Fly any dive-bombers, or count down to the next group."""
         divers = [a for a in self.aliens if a.alive and a.diving]
@@ -729,11 +816,13 @@ class Game(RenderMixin):
             if self.dive_timer <= 0:
                 if self.boss is not None:
                     self.start_boss_dive()
-                    self.dive_timer = self.rng.uniform(*DIVE_INTERVAL)
+                    self.dive_timer = (self.rng.uniform(*DIVE_INTERVAL)
+                                       * self.dive_interval_scale())
                 elif len(self.formation_aliens()) > DIVE_MIN_ALIVE:
                     self.start_dive()
                     spread = max(0.55, 1.0 - 0.04 * (self.wave - 1))
-                    self.dive_timer = self.rng.uniform(*DIVE_INTERVAL) * spread
+                    self.dive_timer = (self.rng.uniform(*DIVE_INTERVAL)
+                                       * spread * self.dive_interval_scale())
             return
 
         player = self.player
@@ -978,8 +1067,13 @@ class Game(RenderMixin):
         self.maybe_celebrate_record()
 
     def alien_fire_scale(self) -> float:
-        """Interval multiplier for ordinary alien fire on the current script."""
-        return SIEGE_FIRE_SCALE if self.wave_script == "siege" else 1.0
+        """Interval multiplier for ordinary alien fire this wave."""
+        scale = SIEGE_FIRE_SCALE if self.wave_script == "siege" else 1.0
+        if self.wave_mutator == "overcharge":
+            scale *= MUTATOR_OVERCHARGE_FIRE_SCALE
+        if self.commander_alive():
+            scale *= COMMANDER_AURA_SCALE
+        return scale
 
     def update_alien_fire(self, dt: float) -> None:
         self.fire_timer -= dt
@@ -987,7 +1081,7 @@ class Game(RenderMixin):
             return
         interval = max(0.28, self.rng.uniform(0.55, 1.15)
                        - 0.05 * self.wave)
-        self.fire_timer = interval * self.alien_fire_scale()
+        self.fire_timer = max(0.28, interval * self.alien_fire_scale())
 
         # Only the front-most alien of a column can shoot.
         columns: dict[int, Alien] = {}
@@ -998,10 +1092,13 @@ class Game(RenderMixin):
         if not columns:
             return      # boss waves have no formation to shoot from
         shooter = self.rng.choice(list(columns.values()))
+        speed = ALIEN_BULLET_SPEED
+        if self.commander_alive():
+            speed *= COMMANDER_BULLET_SCALE
         self.alien_bullets.append(Bullet(
             x=shooter.x + ALIEN_W / 2 - 3,
             y=shooter.y + ALIEN_H,
-            vy=ALIEN_BULLET_SPEED,
+            vy=speed,
             from_player=False,
         ))
 
@@ -1046,6 +1143,60 @@ class Game(RenderMixin):
             kind="turret",
         ))
         self.play("turret")
+
+    def update_bombers(self, dt: float) -> None:
+        """Count down each bomber's payload and keep the mine field bounded."""
+        if self.wave < BOMBER_START_WAVE:
+            return
+        for alien in self.formation_aliens():
+            if alien.role != "bomber":
+                continue
+            alien.drop_timer -= dt
+            if alien.drop_timer > 0:
+                continue
+            if len(self.mines) < MINE_MAX:
+                self.drop_mine(alien)
+            alien.drop_timer = self.rng.uniform(
+                BOMBER_DROP_MIN, BOMBER_DROP_MAX)
+
+    def drop_mine(self, alien: Alien) -> None:
+        self.mines.append(Mine(
+            x=alien.x + ALIEN_W / 2 - MINE_SIZE / 2,
+            y=alien.y + ALIEN_H,
+        ))
+        self.play("mine")
+
+    def update_mines(self, dt: float) -> None:
+        """Fall the mines; a bunker hit consumes them with a crater."""
+        if not self.mines:
+            return
+        keep = []
+        for mine in self.mines:
+            mine.y += mine.vy * dt
+            mine.life -= dt
+            if mine.life <= 0 or mine.y + MINE_SIZE >= FLOOR_Y:
+                self.spawn_mine_pop(mine)
+                continue
+            if self.damage_shield(mine.rect(), mine.vy, by_player=False):
+                self.spawn_mine_pop(mine, sound=False)
+                continue
+            keep.append(mine)
+        self.mines = keep
+
+    def spawn_mine_pop(self, mine: Mine, sound: bool = True) -> None:
+        cx = mine.x + MINE_SIZE / 2
+        cy = mine.y + MINE_SIZE / 2
+        if sound:
+            self.play("clank")
+        for _ in range(6):
+            angle = self.rng.uniform(0.0, math.tau)
+            speed = self.rng.uniform(40.0, 160.0)
+            life = 0.30
+            self.debris.append([cx, cy, math.cos(angle) * speed,
+                                math.sin(angle) * speed, life, life,
+                                MINE_COLOR, 2])
+        self.rings.append([cx, cy, 4.0, 0.22, MINE_COLOR])
+        self.flashes.append([cx, cy, 0.08, 0.08, MINE_COLOR, 10.0])
 
     def update_drifters(self, dt: float) -> None:
         if not self.avatar_tiles:
@@ -1134,6 +1285,7 @@ class Game(RenderMixin):
             y=UFO_Y,
             vx=speed * direction,
             points=self.rng.choice(UFO_POINTS),
+            escort=self.wave_mutator == "convoy",
         )
 
     def hit_ufo(self) -> None:
@@ -1150,6 +1302,9 @@ class Game(RenderMixin):
         self.spawn_popup(ufo.x + UFO_W / 2, ufo.y, label, UFO_LIGHT)
         self.explode(ufo.x + UFO_W / 2, ufo.y + UFO_H / 2,
                      [UFO_COLOR, UFO_LIGHT, (255, 255, 255)], sound="wail")
+        if ufo.escort:
+            self.spawn_powerup(self.roll_powerup_kind(),
+                               ufo.x + UFO_W / 2, ufo.y + UFO_H / 2)
         self.maybe_celebrate_record()
 
     def maybe_drop_powerup(self, x: float, y: float) -> None:
@@ -1410,6 +1565,18 @@ class Game(RenderMixin):
             if self.ufo is not None and path.colliderect(self.ufo.rect()):
                 self.hit_ufo()
                 continue
+            hit_mine = next(
+                (mine for mine in self.mines
+                 if path.colliderect(mine.rect())), None)
+            if hit_mine is not None:
+                self.mines.remove(hit_mine)
+                self.shots_hit += 1
+                points, combo = self.score_kill(MINE_POINTS)
+                self.spawn_mine_pop(hit_mine)
+                label = f"+{points}" + (f"  ×{combo}" if combo > 1 else "")
+                self.spawn_popup(hit_mine.x + MINE_SIZE / 2,
+                                 hit_mine.y, label, MINE_COLOR)
+                continue
             hit = None
             # Prefer the topmost invader the shot touches, as the old sorted
             # scan did, without building and sorting a list for every bullet.
@@ -1439,6 +1606,21 @@ class Game(RenderMixin):
             else:
                 remaining.append(b)
         self.alien_bullets = remaining
+
+        # Mines: dashing through pops them safely; touching one costs a life.
+        collided = [mine for mine in self.mines
+                    if mine.rect().colliderect(player_rect)]
+        if collided:
+            if self.player.dash_time > 0:
+                for mine in collided:
+                    self.mines.remove(mine)
+                    self.spawn_mine_pop(mine)
+            elif not self.invincible and self.player.invulnerable <= 0:
+                mine = collided[0]
+                self.mines.remove(mine)
+                self.spawn_mine_pop(mine)
+                self.play("boom")
+                self.player_hit()
 
         # Aliens marching down through a bunker chew a hole in it.  The
         # shields' bounds stay fixed for the whole pass, so build them once
@@ -1492,6 +1674,10 @@ class Game(RenderMixin):
             bonus = TURRET_POINTS_BONUS
         elif alien.role == "shielder":
             bonus = SHIELDER_POINTS_BONUS
+        elif alien.role == "commander":
+            bonus = COMMANDER_POINTS_BONUS
+        elif alien.role == "bomber":
+            bonus = BOMBER_POINTS_BONUS
         points, combo = self.score_kill(ROW_POINTS[alien.row] + bonus)
         self.play("hit")
         self.spawn_debris(alien)
@@ -1500,6 +1686,10 @@ class Game(RenderMixin):
             colour = TURRET_BULLET_COLOR
         elif alien.role == "shielder":
             colour = SHIELDER_COLOR
+        elif alien.role == "commander":
+            colour = COMMANDER_COLOR
+        elif alien.role == "bomber":
+            colour = BOMBER_COLOR
         else:
             colour = ROW_COLORS[alien.row % len(ROW_COLORS)]
         self.spawn_popup(cx, alien.y, label, colour)
@@ -1513,6 +1703,10 @@ class Game(RenderMixin):
                        (255, 235, 180))
         elif alien.role == "shielder":
             palette = (SHIELDER_COLOR, (225, 252, 255), (255, 230, 160))
+        elif alien.role == "commander":
+            palette = (COMMANDER_COLOR, (255, 244, 200), (255, 190, 90))
+        elif alien.role == "bomber":
+            palette = (BOMBER_COLOR, MINE_COLOR, (255, 220, 180))
         else:
             palette = ((255, 230, 160),)
         for i in range(8):
@@ -1533,6 +1727,11 @@ class Game(RenderMixin):
             self.play(f"combo{min(8, self.combo)}")
         return self.combo
 
+    def score_scale(self) -> float:
+        """OVERCHARGE pays a little more for every chained kill."""
+        return (MUTATOR_OVERCHARGE_SCORE_SCALE
+                if self.wave_mutator == "overcharge" else 1.0)
+
     def score_kill(self, base: int) -> tuple[int, int]:
         """Register a kill and award *base* multiplied by the live chain.
 
@@ -1542,7 +1741,7 @@ class Game(RenderMixin):
         """
         combo = self.register_kill()
         multiplier = min(CHAIN_MAX_MULTIPLIER, combo)
-        points = base * multiplier
+        points = int(base * multiplier * self.score_scale() + 0.5)
         self.score += points
         return points, combo
 
@@ -1578,6 +1777,7 @@ class Game(RenderMixin):
         self.add_shake(SHAKE_LIFE_LOST)
         self.alien_bullets.clear()
         self.player_bullets.clear()
+        self.mines.clear()
         self.player.x = WIDTH / 2 - PLAYER_W / 2
         self.player.dash_time = 0.0
         self.player.invulnerable = 1.6
@@ -1609,6 +1809,7 @@ class Game(RenderMixin):
             self.article_input_lock = GAMEOVER_ARTICLE_DELAY
             self.player_bullets.clear()
             self.alien_bullets.clear()
+            self.mines.clear()
             for alien in self.aliens:
                 alien.charge = 0.0
             self.play("boom")

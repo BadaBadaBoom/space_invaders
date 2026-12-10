@@ -19,9 +19,12 @@ from config import (
     BOSS_H,
     BOSS_LIGHT,
     BOSS_W,
+    BOMBER_COLOR,
+    BOMBER_WARN_TIME,
     CHAIN_MAX_MULTIPLIER,
     COLS,
     COMBO_WINDOW,
+    COMMANDER_COLOR,
     COVER_FADE_TIME,
     DASH_COOLDOWN,
     DASH_TIME,
@@ -32,7 +35,9 @@ from config import (
     HURT_FLASH_TIME,
     LEADERBOARD_ROWS,
     LEFT_WALL,
+    MINE_COLOR,
     MUZZLE_FLASH_TIME,
+    MUTATOR_LABELS,
     OVERLAY_DIM,
     PLAYER_BULLET_COLOR,
     PLAYER_COLOR,
@@ -374,6 +379,7 @@ class RenderMixin:
             self.draw_ufo(surface)
             self.draw_boss(surface)
             self.draw_shields(surface)
+            self.draw_mines(surface)
             self.draw_drifters(surface)
             self.draw_bullets(surface)
             self.draw_powerups(surface)
@@ -431,6 +437,10 @@ class RenderMixin:
                 self.draw_shielder_plate(surface, x, y)
             elif a.role == "turret":
                 self.draw_turret_marker(surface, a, x, y)
+            elif a.role == "commander":
+                self.draw_commander_marker(surface, x, y)
+            elif a.role == "bomber":
+                self.draw_bomber_marker(surface, a, x, y)
 
     def draw_shielder_plate(self, surface: pygame.Surface,
                             x: int, y: int) -> None:
@@ -474,6 +484,57 @@ class RenderMixin:
         ):
             pygame.draw.line(surface, colour, (px, py), (px + dx * arm, py), 1)
             pygame.draw.line(surface, colour, (px, py), (px, py + dy * arm), 1)
+
+    def draw_commander_marker(self, surface: pygame.Surface,
+                              x: int, y: int) -> None:
+        """A pulsing crown marks the alien feeding the formation's aura."""
+        pulse = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() / 180.0)
+        colour = (255, int(188 + 55 * pulse), 92)
+        pygame.draw.polygon(surface, colour, (
+            (x + 9, y - 2), (x + 9, y - 7), (x + 13, y - 4),
+            (x + 17, y - 9), (x + 21, y - 4), (x + 25, y - 7),
+            (x + 25, y - 2)))
+        pygame.draw.line(surface, COMMANDER_COLOR,
+                         (x + 3, y + ALIEN_H + 1),
+                         (x + ALIEN_W - 3, y + ALIEN_H + 1), 1)
+
+    def draw_bomber_marker(self, surface: pygame.Surface, alien: Alien,
+                           x: int, y: int) -> None:
+        """Three bomb-bay lights, with a blink before the payload drops."""
+        base = y + ALIEN_H - 2
+        for dx in (-7, 0, 7):
+            pygame.draw.circle(surface, BOMBER_COLOR,
+                               (x + ALIEN_W // 2 + dx, base), 2)
+        if (not alien.diving and alien.drop_timer < BOMBER_WARN_TIME
+                and int(pygame.time.get_ticks() / 90) % 2):
+            pygame.draw.polygon(surface, BOMBER_COLOR, (
+                (x + 14, y + ALIEN_H + 2),
+                (x + 20, y + ALIEN_H + 2),
+                (x + 17, y + ALIEN_H + 7)))
+
+    def draw_mines(self, surface: pygame.Surface) -> None:
+        """Spiked, slowly blinking mines with a hot core."""
+        tick = pygame.time.get_ticks()
+        for mine in getattr(self, "mines", ()):
+            rect = mine.rect()
+            cx, cy = rect.centerx, rect.centery
+            body = max(4, rect.w // 2 - 2)
+            for i in range(8):
+                angle = i * math.tau / 8.0 + tick / 900.0
+                inner = body - 1
+                outer = rect.w // 2
+                pygame.draw.line(
+                    surface, MINE_COLOR,
+                    (cx + math.cos(angle) * inner,
+                     cy + math.sin(angle) * inner),
+                    (cx + math.cos(angle) * outer,
+                     cy + math.sin(angle) * outer), 1)
+            pygame.draw.circle(surface, (28, 14, 24), (cx, cy), body)
+            pygame.draw.circle(surface, MINE_COLOR, (cx, cy), body, 1)
+            pulse = 0.5 + 0.5 * math.sin(tick / 120.0 + mine.x * 0.05)
+            pygame.draw.circle(surface,
+                               (255, int(96 + 120 * pulse), 82),
+                               (cx, cy), 2)
 
     def draw_turret_targets(self, surface: pygame.Surface) -> None:
         """Charging turrets mark the locked point over the ship."""
@@ -643,6 +704,12 @@ class RenderMixin:
             lit = (tick // 130 + i) % 3 != 0
             pygame.draw.circle(surface, UFO_LIGHT if lit else (96, 70, 52),
                                (lx, y + h - 4), 2)
+        if ufo.escort:
+            pulse = 0.5 + 0.5 * math.sin(tick / 150.0)
+            pygame.draw.ellipse(surface, COMMANDER_COLOR,
+                                (x - 2, y + 3, w + 4, h - 1), 1)
+            pygame.draw.circle(surface, COMMANDER_COLOR,
+                               (cx, y + 1), 2 + int(2 * pulse), 1)
 
     def draw_boss(self, surface: pygame.Surface) -> None:
         """The wide wave boss, with a segmented health bar above it."""
@@ -991,16 +1058,15 @@ class RenderMixin:
         surface.blit(wave, (WIDTH // 2 - wave.get_width() // 2, 24))
         script = WAVE_SCRIPT_SHORT.get(
             getattr(self, "wave_script", ""), "")
-        if script and self.music_genre:
-            tag_text = f"{script} · ({self.music_genre})"
-        elif script:
-            tag_text = script
-        elif self.music_genre:
-            tag_text = f"({self.music_genre})"
-        else:
-            tag_text = ""
-        if tag_text:
-            label = self.text(self.font_small, tag_text, (80, 88, 130))
+        mutator = MUTATOR_LABELS.get(
+            getattr(self, "wave_mutator", ""), "")
+        parts = [part for part in (
+            script, mutator,
+            f"({self.music_genre})" if self.music_genre else "",
+        ) if part]
+        if parts:
+            colour = (255, 214, 120) if mutator else (80, 88, 130)
+            label = self.text(self.font_small, " · ".join(parts), colour)
             surface.blit(label, (WIDTH // 2 - label.get_width() // 2, 44))
         if getattr(self, "invincible", False):
             label = self.text(self.font_tiny, "INVINCIBLE", (255, 120, 140))
@@ -1022,6 +1088,10 @@ class RenderMixin:
                 colour = TURRET_BULLET_COLOR
             elif a.role == "shielder":
                 colour = SHIELDER_COLOR
+            elif a.role == "commander":
+                colour = COMMANDER_COLOR
+            elif a.role == "bomber":
+                colour = BOMBER_COLOR
             else:
                 colour = ROW_COLORS[a.row % len(ROW_COLORS)]
             pygame.draw.rect(surface, colour, (x, y, cell, 3))
