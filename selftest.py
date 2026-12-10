@@ -122,6 +122,7 @@ from deps import metal, np
 from entities import Alien, Bullet, Drifter, Mine, PowerUp, Shield, Ufo
 from game import Game
 from leaderboard import Leaderboard, _score_order
+from modes import MODE_LABELS, MODES, daily_seed, today_key
 from render import alien_look
 
 
@@ -160,6 +161,7 @@ def selftest(seconds: float) -> int:
     check_divers()
     check_feedback()
     check_leaderboard()
+    check_modes()
     check_clear_scores()
     check_record_celebration()
     check_news()
@@ -1891,6 +1893,133 @@ def check_leaderboard() -> None:
         assert board.entries == [] and board.best == 0
         assert Leaderboard(path).entries == []
         assert board.clear() == 0, "clearing an empty board should be a no-op"
+
+
+def check_modes() -> None:
+    """Standard, Daily and Classic keep separate boards and rule sets."""
+    import tempfile
+
+    def entry(score: int, wave: int = 1) -> dict[str, float | str]:
+        return {"score": score, "wave": wave, "avatars": 0,
+                "bunker": 0.0, "accuracy": 0.0}
+
+    with tempfile.TemporaryDirectory(prefix="si_modes_") as tmp:
+        path = Path(tmp) / "modes.json"
+        board = Leaderboard(path)
+        board.add(entry(100))
+        board.set_board("classic")
+        board.add(entry(200, 2))
+        board.set_board("daily", "2026-12-09")
+        board.add(entry(300, 3))
+        assert board.best == 300
+        assert Leaderboard(path).best == 100
+        assert Leaderboard(path, board="classic").best == 200
+        assert Leaderboard(path, board="daily",
+                           daily_key="2026-12-09").best == 300
+        assert board.entries_for("standard")[0]["score"] == 100
+        assert board.entries_for("classic")[0]["score"] == 200
+        assert board.entries_for("daily", "2026-12-09")[0]["score"] == 300
+
+        assert board.clear_board("classic") == 1
+        assert board.entries_for("classic") == []
+        assert Leaderboard(path).best == 100
+        assert Leaderboard(path, board="daily",
+                           daily_key="2026-12-09").best == 300
+
+        # A legacy bare-list file migrates into the Standard board.
+        legacy = Path(tmp) / "legacy.json"
+        legacy.write_text(json.dumps([
+            {"name": "OLD", "score": 55, "wave": 2, "avatars": 0,
+             "bunker": 1.0, "accuracy": 2.0},
+        ]), encoding="utf-8")
+        old = Leaderboard(legacy)
+        assert old.board == "standard" and old.best == 55
+        assert old.entries_for("classic") == []
+        assert old.entries_for("daily", "2026-12-09") == []
+
+        assert set(MODES) == set(MODE_LABELS)
+        assert daily_seed("2026-12-09") == daily_seed("2026-12-09")
+        assert daily_seed("2026-12-09") != daily_seed("2026-12-10")
+
+        # Daily runs are reproducible even with different constructor seeds.
+        board_one = Leaderboard(Path(tmp) / "daily1.json")
+        board_two = Leaderboard(Path(tmp) / "daily2.json")
+        daily_one = Game(seed=1, leaderboard=board_one, mode="daily")
+        daily_two = Game(seed=999, leaderboard=board_two, mode="daily")
+        daily_one.start()
+        daily_two.start()
+        assert daily_one.mode == daily_two.mode == "daily"
+        assert daily_one.daily_key == today_key() == daily_two.daily_key
+        assert daily_one.ufo_timer == daily_two.ufo_timer
+        assert daily_one.dive_timer == daily_two.dive_timer
+        assert daily_one.music_genre == daily_two.music_genre
+        assert [a.x for a in daily_one.aliens] == [a.x for a in daily_two.aliens]
+
+        # Daily and Classic runs record into their own boards.
+        daily_one.score = 1234
+        daily_one.wave = 4
+        daily_one.pending_record = True
+        daily_one.record_score()
+        assert daily_one.last_rank == 1
+        assert daily_one.leaderboard.best == 1234
+        assert daily_one.leaderboard.board == "daily"
+
+        classic = Game(seed=5,
+                       leaderboard=Leaderboard(Path(tmp) / "classic.json"),
+                       mode="classic")
+        classic.start()
+        classic.wave = 5
+        classic.spawn_wave()
+        assert classic.boss is None
+        assert classic.wave_script == "" and classic.wave_mutator == ""
+        assert len(classic.alive_aliens()) == COLS * ROWS
+        assert all(a.role == "grunt" for a in classic.aliens)
+        classic.wave_intro_time = 0.0
+        classic.update_drifters(100.0)
+        assert not classic.drifters
+        classic.powerups = []
+        for _ in range(50):
+            classic.maybe_drop_powerup(400, 300)
+        assert not classic.powerups
+        assert not classic.tap(1, 100.0)
+        assert not classic.tap(1, 100.1)
+        target = next(a for a in classic.aliens if a.role == "grunt")
+        target.x, target.y = 400, 300
+        classic.score = 0
+        classic.combo = 0
+        classic.combo_time = 0.0
+        classic.player_bullets = [Bullet(404, 304,
+                                         -PLAYER_BULLET_SPEED, True)]
+        classic.check_collisions()
+        assert not target.alive
+        assert classic.score == ROW_POINTS[target.row]
+        assert classic.combo == 0, "classic mode built a kill chain"
+        classic.begin_wave_intro(cleared=False)
+        assert not classic.wave_intro_boss
+        classic.draw(classic.canvas)
+        classic.score = 4321
+        classic.pending_record = True
+        classic.record_score()
+        assert classic.leaderboard.board == "classic"
+        assert classic.leaderboard.best == 4321
+
+        # The score screen cycles boards without changing the active run.
+        mode_game = Game(seed=7,
+                         leaderboard=Leaderboard(Path(tmp) / "view.json"))
+        mode_game.start()
+        mode_game.show_scores()
+        assert mode_game.scores_board == "standard"
+        mode_game.cycle_scores_board(1)
+        assert mode_game.scores_board == "daily"
+        mode_game.cycle_scores_board(1)
+        assert mode_game.scores_board == "classic"
+        mode_game.cycle_scores_board(1)
+        assert mode_game.scores_board == "standard"
+        mode_game.close_scores()
+        for mode in MODES:
+            mode_game.set_mode(mode)
+            mode_game.state = "title"
+            mode_game.draw(mode_game.canvas)
 
 
 def check_clear_scores() -> None:

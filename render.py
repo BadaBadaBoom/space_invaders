@@ -89,6 +89,7 @@ from config import (
     WIDTH,
 )
 from entities import Alien
+from modes import MODE_LABELS
 
 _ELLIPSIS = "…"
 
@@ -1247,26 +1248,28 @@ class RenderMixin:
             pygame.draw.rect(surface, colour, (x, y, cell, 3))
 
         # Dash readiness: four chevrons fill back up as the burst recharges.
-        if self.player.dash_time > 0:
-            charge = 1.0
-        elif self.player.dash_cooldown > 0:
-            charge = 1.0 - self.player.dash_cooldown / DASH_COOLDOWN
-        else:
-            charge = 1.0
-        filled = int(math.ceil(charge * 4))
-        ready = charge >= 1.0
-        pulse = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() / 190.0)
-        for i in range(4):
-            x0 = 92 + i * 7
-            if i < filled:
-                shade = PLAYER_COLOR
-                if ready:
-                    shade = tuple(int(c * (0.78 + 0.22 * pulse))
-                                  for c in PLAYER_COLOR)
+        # Classic mode has no dash, so it keeps the original HUD clean.
+        if getattr(self, "mode", "standard") != "classic":
+            if self.player.dash_time > 0:
+                charge = 1.0
+            elif self.player.dash_cooldown > 0:
+                charge = 1.0 - self.player.dash_cooldown / DASH_COOLDOWN
             else:
-                shade = (44, 50, 78)
-            pygame.draw.polygon(surface, shade,
-                                ((x0, 48), (x0 + 5, 53), (x0, 58)))
+                charge = 1.0
+            filled = int(math.ceil(charge * 4))
+            ready = charge >= 1.0
+            pulse = 0.5 + 0.5 * math.sin(pygame.time.get_ticks() / 190.0)
+            for i in range(4):
+                x0 = 92 + i * 7
+                if i < filled:
+                    shade = PLAYER_COLOR
+                    if ready:
+                        shade = tuple(int(c * (0.78 + 0.22 * pulse))
+                                      for c in PLAYER_COLOR)
+                else:
+                    shade = (44, 50, 78)
+                pygame.draw.polygon(surface, shade,
+                                    ((x0, 48), (x0 + 5, 53), (x0, 58)))
 
         # Kill chain: how many kills landed inside the chain window.
         if self.combo > 1 and self.combo_time > 0:
@@ -1331,9 +1334,31 @@ class RenderMixin:
                 x -= 12
 
     def draw_leaderboard(self, surface: pygame.Surface) -> None:
-        """Scrollable top-100 table of run scores and shooting stats."""
+        """Scrollable mode-split top-100 tables."""
         title = self.text(self.font_big, "HIGH SCORES", (255, 240, 190))
-        surface.blit(title, (WIDTH // 2 - title.get_width() // 2, 16))
+        surface.blit(title, (WIDTH // 2 - title.get_width() // 2, 10))
+
+        mode = getattr(self, "scores_board", "standard")
+        daily_key = getattr(self, "scores_daily_key", None)
+        tabs = (
+            ("standard", "1  STANDARD"),
+            ("daily", f"2  DAILY {daily_key or ''}".rstrip()),
+            ("classic", "3  CLASSIC"),
+        )
+        gap = 26
+        widths = [self.font_small.size(text)[0] for _key, text in tabs]
+        total = sum(widths) + gap * (len(tabs) - 1)
+        x = (WIDTH - total) // 2
+        for (key, text), width in zip(tabs, widths):
+            active = key == mode
+            colour = (255, 220, 120) if active else UI_DIM
+            label = self.text(self.font_small, text, colour)
+            surface.blit(label, (x, 58))
+            if active:
+                pygame.draw.line(surface, (255, 220, 120),
+                                 (x, 78), (x + width, 78), 2)
+            x += width + gap
+
         caption = self.text(
             self.font_tiny,
             "BUNKER % = BUNKER CELLS WRECKED BY YOUR OWN BULLETS", UI_DIM)
@@ -1350,16 +1375,18 @@ class RenderMixin:
         )
         for label, right in columns:
             text = self.text(self.font_tiny, label, (255, 220, 120))
-            surface.blit(text, (right - text.get_width(), 112))
+            surface.blit(text, (right - text.get_width(), 104))
         name_head = self.text(self.font_tiny, "NAME", (255, 220, 120))
-        surface.blit(name_head, (96, 112))
-        pygame.draw.line(surface, (90, 96, 140), (44, 132), (756, 132), 1)
+        surface.blit(name_head, (96, 104))
+        pygame.draw.line(surface, (90, 96, 140), (44, 124), (756, 124), 1)
 
-        entries = self.leaderboard.entries
+        entries = self.leaderboard.entries_for(mode, daily_key)
         if not entries:
             empty = self.text(self.font_mid, "NO SCORES YET", UI_DIM)
-            hint = self.text(self.font_small,
-                             "Finish a run to claim a spot.", UI_DIM)
+            hint_text = ("Finish a Daily run to claim today's spot."
+                         if mode == "daily"
+                         else "Finish a run to claim a spot.")
+            hint = self.text(self.font_small, hint_text, UI_DIM)
             surface.blit(empty, (WIDTH // 2 - empty.get_width() // 2, 260))
             surface.blit(hint, (WIDTH // 2 - hint.get_width() // 2, 306))
         else:
@@ -1367,10 +1394,16 @@ class RenderMixin:
             visible = entries[start:start + LEADERBOARD_ROWS]
             rank_colors = {1: (255, 225, 120), 2: (220, 225, 240),
                            3: (230, 170, 120)}
+            active_board = (
+                mode == getattr(self, "mode", "standard")
+                and (mode != "daily"
+                     or daily_key == getattr(self, "daily_key", None))
+            )
             for offset, entry in enumerate(visible):
                 rank = start + offset + 1
-                y = 148 + offset * 25
-                highlighted = (self.score_return_state == "gameover"
+                y = 140 + offset * 25
+                highlighted = (active_board
+                               and self.score_return_state == "gameover"
                                and rank == self.last_rank)
                 if not highlighted and offset % 2:
                     surface.fill((16, 20, 38), (44, y - 2, 712, 22))
@@ -1400,7 +1433,7 @@ class RenderMixin:
 
             # Scrollbar shows where the visible window sits in the full table.
             if len(entries) > LEADERBOARD_ROWS:
-                track = pygame.Rect(772, 148, 4, LEADERBOARD_ROWS * 25 - 4)
+                track = pygame.Rect(772, 140, 4, LEADERBOARD_ROWS * 25 - 4)
                 pygame.draw.rect(surface, (38, 42, 70), track, border_radius=2)
                 span = LEADERBOARD_ROWS / len(entries)
                 thumb_h = max(22, int(track.height * span))
@@ -1416,22 +1449,26 @@ class RenderMixin:
             footer = self.text(
                 self.font_tiny,
                 f"SHOWING {start + 1}-{end} OF {len(entries)}", UI_DIM)
-            surface.blit(footer, (WIDTH // 2 - footer.get_width() // 2, 540))
+            surface.blit(footer, (WIDTH // 2 - footer.get_width() // 2, 536))
 
         armed = (self.clear_armed
                  and pygame.time.get_ticks() < self.clear_hint_until)
         if armed:
             hint = self.text(
                 self.font_tiny,
-                f"ERASE ALL {len(entries)} SCORES?  PRESS DELETE AGAIN",
+                f"ERASE ALL {len(entries)} SCORES ON THIS BOARD?  "
+                "PRESS DELETE AGAIN",
                 (255, 120, 140))
         elif entries:
             hint = self.text(
                 self.font_tiny,
-                "UP/DOWN SCROLL   L/ESC BACK   H HELP   DELETE ERASE",
+                "LEFT/RIGHT BOARD   UP/DOWN SCROLL   L/ESC BACK   "
+                "H HELP   DELETE ERASE",
                 UI_DIM)
         else:
-            hint = self.text(self.font_tiny, "L / ESC  BACK", UI_DIM)
+            hint = self.text(
+                self.font_tiny,
+                "LEFT/RIGHT BOARD   L/ESC BACK", UI_DIM)
         surface.blit(hint, (WIDTH // 2 - hint.get_width() // 2, 566))
 
     def draw_overlay(self, surface: pygame.Surface) -> None:
@@ -1452,6 +1489,17 @@ class RenderMixin:
             title = self.text(self.font_big, "SPACE INVADERS",
                               (255, 255, 255))
             surface.blit(title, (WIDTH // 2 - title.get_width() // 2, 170))
+
+            mode = MODE_LABELS.get(getattr(self, "mode", "standard"),
+                                   "STANDARD")
+            if getattr(self, "mode", "") == "daily" and self.daily_key:
+                mode += f"  {self.daily_key}"
+            mode_line = self.text(
+                self.font_tiny,
+                f"MODE: {mode}    [1] STANDARD   [2] DAILY   [3] CLASSIC",
+                (255, 220, 120))
+            surface.blit(mode_line,
+                         (WIDTH // 2 - mode_line.get_width() // 2, 246))
 
             rows = [
                 ("MOVE", "ARROWS  or  A / D"),
@@ -1623,11 +1671,14 @@ class RenderMixin:
             f"SCORE {self.score:05d}    WAVE {self.wave}    LIVES {self.lives}",
             UI_COLOR)
         surface.blit(line, (WIDTH // 2 - line.get_width() // 2, 230))
+        mode = MODE_LABELS.get(getattr(self, "mode", "standard"), "STANDARD")
+        if getattr(self, "mode", "") == "daily" and self.daily_key:
+            mode += f" {self.daily_key}"
         detail = self.text(
             self.font_small,
             f"ACCURACY {stats['accuracy']:.1f}%    "
             f"BUNKERS SHOT {stats['bunker']:.1f}%    "
-            f"AVATARS {stats['avatars']}", UI_DIM)
+            f"AVATARS {stats['avatars']}    MODE {mode}", UI_DIM)
         surface.blit(detail, (WIDTH // 2 - detail.get_width() // 2, 272))
         pygame.draw.line(surface, (48, 56, 96), (128, 302), (672, 302), 1)
 

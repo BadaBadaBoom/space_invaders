@@ -16,7 +16,8 @@ deps.py        optional music/covers/numpy imports
 assets.py      fonts, avatar tiles, cover delegation, tone blips
 entities.py    bullets, aliens, player, bunkers, avatar hazards, UFO, capsules,
                the wave boss
-leaderboard.py persistent top-100 table
+modes.py       Standard / Daily / Classic rules and stable daily seeds
+leaderboard.py persistent per-mode top-100 boards
 audio.py       MusicPlayer worker thread and mixer channels
 workers.py     background-thread priority helper
 render.py      RenderMixin: playfield, HUD, leaderboard, overlays
@@ -24,6 +25,7 @@ crt.py         pure-pygame CRT post-process overlay
 news.py        NASA story feed for the game-over card
 game.py        Game state, collisions, waves, and scoring
 selftest.py    headless smoke tests and invariant checks
+tools/         checked-in play-test/soak bot
 covers.py      procedural 1960s paperback-cover painter
 music.py       genre composers / synthesizer
 ```
@@ -112,8 +114,10 @@ and painted backdrops, but no soundtrack.
 | `I` | Toggle invincible test mode; it survives run restarts until turned off |
 | `H` | Help card: every command plus an illustrated guide to the power-up capsules |
 | `L` | High-score leaderboard (up/down, `PageUp`/`PageDown` or the mouse wheel to scroll) |
+| `1` / `2` / `3` | Title/game over: select Standard / Daily / Classic mode |
+| `←` / `→` on the leaderboard | Switch between the Standard, Daily and Classic boards |
 | `←` / `→` on game over | Read the previous / next NASA article |
-| `Delete` | On the leaderboard: erase every saved score (press twice) |
+| `Delete` | On the leaderboard: erase every score on the viewed board (press twice) |
 | `M` | Mute / unmute music |
 | `↑` / `↓` | Music volume up / down (10% steps) |
 | numpad `+` | Next song (new genre and composition) |
@@ -141,6 +145,22 @@ The ship itself reacts to what it is doing: twin engine flames flicker behind
 the hull, it leans into held movement, and firing kicks the nose back under a
 short muzzle flash. Active RAPID and TRIPLE pickups show as draining bars under
 the lives and blink when they are nearly out.
+
+## Modes
+
+Choose a mode on the title or game-over screen with `1`, `2` or `3`, or launch
+straight into one with `--mode`.
+
+| Mode | Rules | Leaderboard |
+| --- | --- | --- |
+| **Standard** | Every current system: scripts, archetypes, mutators, bosses and modules. | Standard |
+| **Daily** | Standard rules with a deterministic date-derived seed. | One board per local date |
+| **Classic** | Formation grunts, UFO and dive-bombers only. No bosses, scripts, mutators, archetypes, drifters, capsules, dash or kill chains. | Classic |
+
+The Daily seed is derived from the local `YYYY-MM-DD` date with a stable hash,
+so the same date produces the same run on every machine. Daily boards are
+kept for the most recent 60 dates. All three boards are local top-100 tables;
+the leaderboard screen switches between them with `←` / `→`.
 
 ## The soundtrack
 
@@ -213,6 +233,8 @@ Useful flags:
 
 ```bash
 python main.py --no-music                    # silence the soundtrack
+python main.py --mode daily                  # start on today's daily board
+python main.py --mode classic                # original formation rules
 python main.py --music-volume 0.5            # louder music
 python main.py --export-music riff.wav       # render one random track and exit
 python main.py --export-music jazz.wav --export-genre jazz
@@ -579,19 +601,24 @@ present loop roughly halved, with the draw pass about twice as fast.
   every score award floats up as a fading number, and the HUD tracks the
   live 8×4 fleet map (dimming as ranks thin), dash recharge, kill chain and
   power-up timers
-- **A persistent top-100 leaderboard** (see below) recording score, wave,
-  avatars killed and your shooting statistics under a random silly handle
+- **Separate persistent top-100 boards** for Standard, Daily and Classic runs,
+  recording score, wave, avatars killed and your shooting statistics under a
+  random silly handle
 - **A NASA story on every game-over screen** (see below): picture, headline and
   summary, fetched in the background while you play
 
 ## High-score leaderboard
 
-Every completed run is ranked against the best **100** runs ever played and
-written to:
+Every completed run is ranked against the best **100** runs on its mode's
+board and written to:
 
 ```
 ~/.local/share/space_invaders/leaderboard.json
 ```
+
+The file now stores three boards in one versioned object: Standard, Classic,
+and a Daily board keyed by `YYYY-MM-DD` (the most recent 60 dates are kept).
+Old bare-list leaderboards are migrated into Standard automatically.
 
 Each run is stamped with a random one-word handle from a pool of silly names
 (`BONK`, `PICKLE`, `MOTHMAN`, `TURNIP`, …). The handle is chosen when the run
@@ -621,15 +648,17 @@ through a bunker is not credited to you, but destroyed cells still count
 against the total, so the percentage reflects your own contribution.
 
 Press `L` from the title, pause, game-over or gameplay to open the table; use
-`Up`/`Down` (or `PageUp`/`PageDown`) or the mouse wheel to scroll through all
-100 places and `L`/`Esc` to go back. The screen draws a scrollbar when the
-table is longer than the visible 15 rows. Opening it after a run **auto-scrolls
-to the new entry**, which is highlighted and tagged `NEW`, even when the run
-landed near the bottom. Alt rows are shaded so long scores stay readable. The
-game-over card still shows the run's numbers plus its new rank.
+`←` / `→` to switch between Standard, Daily and Classic, `Up`/`Down` (or
+`PageUp`/`PageDown`) or the mouse wheel to scroll through all 100 places, and
+`L`/`Esc` to go back. The screen draws a scrollbar when the table is longer
+than the visible 15 rows. Opening it after a run **auto-scrolls to the new
+entry**, which is highlighted and tagged `NEW`, even when the run landed near
+the bottom. Alt rows are shaded so long scores stay readable. The game-over
+card still shows the run's numbers plus its new rank.
 
-To wipe the board, press `Delete` on that screen and then `Delete` again within
-four seconds to confirm. Any other key cancels, so a stray press costs nothing.
+To wipe the viewed board, press `Delete` on that screen and then `Delete`
+again within four seconds to confirm. Any other key cancels, so a stray press
+costs nothing.
 
 During play the record is shown live as `BEST` above your running score, and it
 follows you once you pass it. The moment a run beats the board's best, half the
@@ -722,8 +751,11 @@ preparation is serialised and deferred while work is disallowed, that the next
 cover render starts with the wave intro, that chain multipliers cap correctly,
 wave medals follow lives/bunker rules, run grades and leaderboard grades
 persist, that each wave paints a different backdrop and rotates through every
-music genre without repeats, that the leaderboard keeps 100 sorted entries,
-reloads correctly and records each run once, that shooting statistics follow
+music genre without repeats, that the leaderboard keeps 100 sorted entries per
+mode, migrates old lists, isolates Standard/Daily/Classic, reloads correctly
+and records each run once, that daily seeds are stable, that Classic disables
+bosses, scripts, mutators, drifters, capsules, dash and chains, that shooting
+statistics follow
 the accuracy/bunker rules above, that the record marquee fires and expires, and
 that the synth is audible, deterministic per seed, and distinct across
 genres. Useful in CI without a display.

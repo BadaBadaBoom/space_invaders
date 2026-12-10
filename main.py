@@ -64,6 +64,7 @@ from config import (
 from crt import CrtOverlay
 from deps import metal
 from game import Game
+from modes import MODE_LABELS, MODES
 from news import NewsFeed
 from selftest import selftest
 
@@ -111,6 +112,8 @@ def main() -> int:
                         help="seconds of gameplay to simulate in --selftest")
     parser.add_argument("--no-music", action="store_true",
                         help="start with the soundtrack disabled")
+    parser.add_argument("--mode", choices=MODES, default="standard",
+                        help="start in standard, daily or classic mode")
     parser.add_argument("--music-volume", type=float, default=DEFAULT_VOLUME,
                         help=f"music volume, 0.0 - 1.0 "
                              f"(default {DEFAULT_VOLUME})")
@@ -139,7 +142,7 @@ def main() -> int:
     screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.RESIZABLE)
     clock = pygame.time.Clock()
 
-    game = Game()
+    game = Game(mode=args.mode)
     crt = CrtOverlay((WIDTH, HEIGHT), preset=CRT_DEFAULT,
                      intensity=CRT_INTENSITY)
     # The top HUD strip is capped at medium even when high is selected, so
@@ -221,6 +224,10 @@ def main() -> int:
                     if event.key in (pygame.K_ESCAPE, pygame.K_l,
                                      pygame.K_RETURN):
                         game.close_scores()
+                    elif event.key in (pygame.K_LEFT, pygame.K_a):
+                        game.cycle_scores_board(-1)
+                    elif event.key in (pygame.K_RIGHT, pygame.K_d):
+                        game.cycle_scores_board(1)
                     elif event.key in (pygame.K_UP, pygame.K_w):
                         game.scroll_scores(-1)
                     elif event.key in (pygame.K_DOWN, pygame.K_s):
@@ -272,6 +279,19 @@ def main() -> int:
                     game.show_scores()
                 elif event.key == pygame.K_h:
                     game.toggle_help()
+                elif (game.state in ("title", "gameover")
+                      and event.key in (pygame.K_1, pygame.K_KP1,
+                                        pygame.K_2, pygame.K_KP2,
+                                        pygame.K_3, pygame.K_KP3)):
+                    if event.key in (pygame.K_1, pygame.K_KP1):
+                        mode = "standard"
+                    elif event.key in (pygame.K_2, pygame.K_KP2):
+                        mode = "daily"
+                    else:
+                        mode = "classic"
+                    game.set_mode(mode)
+                    mode_hint = (f"MODE {MODE_LABELS[mode]}",
+                                 pygame.time.get_ticks() + 1400)
                 elif event.key == pygame.K_i:
                     on = game.toggle_invincible()
                     mode_hint = ("INVINCIBLE ON" if on else "INVINCIBLE OFF",

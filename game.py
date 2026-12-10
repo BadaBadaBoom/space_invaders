@@ -193,6 +193,7 @@ from entities import (
     Ufo,
 )
 from leaderboard import Leaderboard
+from modes import MODES, daily_seed, today_key
 from render import RenderMixin
 from workers import lower_worker_priority
 
@@ -258,7 +259,9 @@ class CoverPrefetcher:
 
 class Game(RenderMixin):
     def __init__(self, seed: int | None = None,
-                 leaderboard: Leaderboard | None = None) -> None:
+                 leaderboard: Leaderboard | None = None,
+                 mode: str = "standard",
+                 daily_key: str | None = None) -> None:
         self.rng = random.Random(seed)
         self.font_big = load_font(54, bold=True)
         self.font_mid = load_font(28)
@@ -317,7 +320,14 @@ class Game(RenderMixin):
         self._scaled: pygame.Surface | None = None
         self.avatar_tiles = load_avatar_tiles()
         self.leaderboard = leaderboard if leaderboard is not None else Leaderboard()
+        self.mode = mode if mode in MODES else "standard"
+        self.daily_key = (daily_key or today_key()
+                          if self.mode == "daily" else None)
+        self.daily_seed: int | None = None
+        self._apply_mode_board()
         self.score_return_state = "title"
+        self.scores_board = self.mode
+        self.scores_daily_key = self.daily_key
         self.score_scroll = 0
         # Two-step guard for erasing the board from the scores screen.
         self.clear_armed = False
@@ -441,7 +451,7 @@ class Game(RenderMixin):
         self.wave_intro_bonus = 0
         self.combo = 0
         self.combo_time = 0.0
-        if self.wave % BOSS_EVERY == 0:
+        if self.wave % BOSS_EVERY == 0 and self.mode != "classic":
             self.spawn_boss()
         else:
             self.spawn_formation()
@@ -500,7 +510,7 @@ class Game(RenderMixin):
 
     def wave_script_for(self, wave: int) -> str:
         """Wave 1 stays classic; later non-boss waves rotate the scripts."""
-        if wave <= 1 or wave % BOSS_EVERY == 0:
+        if self.mode == "classic" or wave <= 1 or wave % BOSS_EVERY == 0:
             return ""
         # Boss waves do not consume a slot, so the cycle resumes cleanly
         # after every capital ship.
@@ -510,7 +520,8 @@ class Game(RenderMixin):
 
     def wave_mutator_for(self, wave: int) -> str:
         """One mutator per later non-boss wave, in a boss-safe rotation."""
-        if wave < MUTATOR_START_WAVE or wave % BOSS_EVERY == 0:
+        if (self.mode == "classic" or wave < MUTATOR_START_WAVE
+                or wave % BOSS_EVERY == 0):
             return ""
         prior_bosses = (MUTATOR_START_WAVE - 1) // BOSS_EVERY
         count = (wave - MUTATOR_START_WAVE + 1
@@ -527,18 +538,20 @@ class Game(RenderMixin):
         for row in range(ROWS):
             for col in range(COLS):
                 role, armor = "grunt", 0
-                if (script == "pincer" and row == ROWS - 1
-                        and col in inner):
-                    role, armor = "shielder", SHIELDER_ARMOR
-                elif (script == "turret" and row == TURRET_ROW
-                      and col in TURRET_COLS):
-                    role = "turret"
-                elif (self.wave >= COMMANDER_START_WAVE
-                      and row == COMMANDER_ROW and col == COMMANDER_COL):
-                    role = "commander"
-                elif (self.wave >= BOMBER_START_WAVE
-                      and row == BOMBER_ROW and col == BOMBER_COL):
-                    role = "bomber"
+                if self.mode != "classic":
+                    if (script == "pincer" and row == ROWS - 1
+                            and col in inner):
+                        role, armor = "shielder", SHIELDER_ARMOR
+                    elif (script == "turret" and row == TURRET_ROW
+                          and col in TURRET_COLS):
+                        role = "turret"
+                    elif (self.wave >= COMMANDER_START_WAVE
+                          and row == COMMANDER_ROW
+                          and col == COMMANDER_COL):
+                        role = "commander"
+                    elif (self.wave >= BOMBER_START_WAVE
+                          and row == BOMBER_ROW and col == BOMBER_COL):
+                        role = "bomber"
                 drop_timer = (self.rng.uniform(*BOMBER_FIRST_DROP)
                               if role == "bomber" else 0.0)
                 x = (left + col * (ALIEN_W + GAP_X)
@@ -618,13 +631,47 @@ class Game(RenderMixin):
             for i in range(SHIELDS)
         ]
 
+    def _apply_mode_board(self) -> None:
+        """Point the score table at the board for the selected mode."""
+        if self.mode == "daily":
+            self.daily_key = self.daily_key or today_key()
+            self.daily_seed = daily_seed(self.daily_key)
+            self.leaderboard.set_board("daily", self.daily_key)
+        else:
+            self.daily_key = None
+            self.daily_seed = None
+            self.leaderboard.set_board(self.mode)
+
+    def set_mode(self, mode: str, daily_key: str | None = None) -> None:
+        """Select Standard, Daily or Classic from the title/game-over menu."""
+        if mode not in MODES:
+            return
+        self.mode = mode
+        self.daily_key = (daily_key or today_key()
+                          if mode == "daily" else None)
+        self._apply_mode_board()
+        self.scores_board = self.mode
+        self.scores_daily_key = self.daily_key
+        self.record_to_beat = self.leaderboard.best
+        self.record_beaten = False
+
     def start(self) -> None:
+        if self.mode == "daily":
+            # Re-key at launch in case the clock crossed midnight while the
+            # title screen was open, then rewind the run RNG to the daily seed.
+            self.daily_key = today_key()
+            self.daily_seed = daily_seed(self.daily_key)
+            self.rng.seed(self.daily_seed)
+            self.cover_prefetcher = None
+        self._apply_mode_board()
         self.reset()
         self.state = "playing"
         self.begin_wave_intro(cleared=False)
 
     def wave_intro_hints(self) -> list[str]:
         """First-appearance hints for the later archetypes."""
+        if self.mode == "classic":
+            return []
         hints = []
         if self.wave == COMMANDER_START_WAVE:
             hints.append("COMMANDER BUFFS FIRE")
@@ -634,7 +681,7 @@ class Game(RenderMixin):
 
     def begin_wave_intro(self, cleared: bool = False) -> None:
         """Put a short card in front of the new wave and freeze the fight."""
-        boss = self.wave % BOSS_EVERY == 0
+        boss = self.wave % BOSS_EVERY == 0 and self.mode != "classic"
         self.wave_intro_total = (WAVE_INTRO_BOSS_TIME if boss
                                  else WAVE_INTRO_TIME)
         self.wave_intro_time = self.wave_intro_total
@@ -805,6 +852,8 @@ class Game(RenderMixin):
 
     def tap(self, direction: int, now: float | None = None) -> bool:
         """Note a fresh tap; the second one inside the window starts a dash."""
+        if self.mode == "classic":
+            return False
         stamp = (pygame.time.get_ticks() / 1000.0 if now is None else now)
         previous = self.last_tap.get(direction, -1e9)
         self.last_tap[direction] = stamp
@@ -1409,7 +1458,7 @@ class Game(RenderMixin):
         self.flashes.append([cx, cy, 0.08, 0.08, MINE_COLOR, 10.0])
 
     def update_drifters(self, dt: float) -> None:
-        if not self.avatar_tiles:
+        if self.mode == "classic" or not self.avatar_tiles:
             return
         self.drifter_timer = max(0.0, self.drifter_timer - dt)
         # Wave 1 allows one badge, wave 2 two, wave 3 three, and so on; a boss
@@ -1519,7 +1568,7 @@ class Game(RenderMixin):
 
     def maybe_drop_powerup(self, x: float, y: float) -> None:
         """A small share of alien kills leaves a capsule behind."""
-        if self.rng.random() >= POWERUP_DROP_CHANCE:
+        if self.mode == "classic" or self.rng.random() >= POWERUP_DROP_CHANCE:
             return
         self.spawn_powerup(self.roll_powerup_kind(), x, y)
 
@@ -1953,6 +2002,9 @@ class Game(RenderMixin):
         the leaderboard, and boss payouts remain fixed rather than chained.
         Returns ``(awarded_points, chain_length)``.
         """
+        if self.mode == "classic":
+            self.score += base
+            return base, 1
         combo = self.register_kill()
         multiplier = min(CHAIN_MAX_MULTIPLIER, combo)
         points = int(base * multiplier * self.score_scale() + 0.5)
@@ -2160,20 +2212,38 @@ class Game(RenderMixin):
         if self.state == "help":
             self.state = self.help_return_state
 
+    def score_entries(self) -> list[dict[str, float | str]]:
+        """Entries for the board currently shown on the score screen."""
+        return self.leaderboard.entries_for(
+            self.scores_board, self.scores_daily_key)
+
     def show_scores(self) -> None:
         if self.state in ("title", "paused", "playing", "gameover"):
             self.score_return_state = self.state
+            self.scores_board = self.mode
+            self.scores_daily_key = self.daily_key
             self.score_scroll = 0
             # Land the table on this run's row instead of always showing the
             # top, so a lower-ranked entry is actually visible when opened.
+            entries = self.score_entries()
             if self.state == "gameover" and self.last_rank is not None:
-                highest = max(0, len(self.leaderboard.entries)
-                              - LEADERBOARD_ROWS)
+                highest = max(0, len(entries) - LEADERBOARD_ROWS)
                 self.score_scroll = int(clamp(
                     self.last_rank - 1 - LEADERBOARD_ROWS // 2,
                     0, highest))
             self.clear_armed = False
             self.state = "scores"
+
+    def cycle_scores_board(self, delta: int) -> None:
+        """Switch the score screen between Standard, Daily and Classic."""
+        if self.state != "scores" or delta == 0:
+            return
+        index = MODES.index(self.scores_board)
+        self.scores_board = MODES[(index + delta) % len(MODES)]
+        self.scores_daily_key = (today_key()
+                                 if self.scores_board == "daily" else None)
+        self.score_scroll = 0
+        self.clear_armed = False
 
     def close_scores(self) -> None:
         if self.state == "scores":
@@ -2181,13 +2251,19 @@ class Game(RenderMixin):
             self.state = self.score_return_state
 
     def clear_scores(self) -> bool:
-        """Erase the whole board. The first call arms, the second commits."""
+        """Erase the viewed board. The first call arms, the second commits."""
         now = pygame.time.get_ticks()
         if self.clear_armed and now < self.clear_hint_until:
             self.clear_armed = False
             self.clear_hint_until = 0
-            self.leaderboard.clear()
-            self.last_rank = None
+            self.leaderboard.clear_board(self.scores_board,
+                                         self.scores_daily_key)
+            if (self.scores_board == self.mode
+                    and (self.mode != "daily"
+                         or self.scores_daily_key == self.daily_key)):
+                self.record_to_beat = self.leaderboard.best
+                self.record_beaten = False
+                self.last_rank = None
             self.score_scroll = 0
             return True
         self.clear_armed = True
@@ -2197,7 +2273,7 @@ class Game(RenderMixin):
     def scroll_scores(self, delta: int) -> None:
         if self.state != "scores":
             return
-        highest = max(0, len(self.leaderboard.entries) - LEADERBOARD_ROWS)
+        highest = max(0, len(self.score_entries()) - LEADERBOARD_ROWS)
         self.score_scroll = int(clamp(self.score_scroll + delta, 0, highest))
 
     def play(self, name: str) -> None:
