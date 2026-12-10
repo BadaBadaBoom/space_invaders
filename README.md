@@ -131,7 +131,7 @@ and painted backdrops, but no soundtrack.
 | Key | Action |
 | --- | --- |
 | `←` / `→` or `A` / `D` | Move |
-| double-tap `←` / `→` | Dash: 126 px burst, 1.2 s cooldown |
+| double-tap `←` / `→` | Dash: invulnerable 126 px burst, 1.2 s cooldown, 0.1 s endpoint grace |
 | `Space` | Fire (max 3 shots on screen) |
 | `P` | Pause / resume (the pause screen summarises the run) |
 | `I` | Toggle invincible test mode; it survives run restarts until turned off |
@@ -162,7 +162,10 @@ lethal again.
 The dash ignores held movement for its 0.14 s burst, so it works as an
 escape even while you are pressing the other way, and the burst is
 **invulnerable** — a glowing shield wraps the ship, bullets pass through it,
-and dashing into a floating badge destroys the badge instead of you. Four
+and dashing into a floating badge destroys the badge instead of you. A short
+**0.10 s endpoint grace** (`DASH_END_GRACE`) continues the protection after the
+burst, so a bullet sitting exactly where the dash finishes cannot clip you on
+the final frame. Four
 chevrons beside the fleet map refill as the dash recharges, then pulse when it
 is ready.
 
@@ -666,8 +669,8 @@ present loop roughly halved, with the draw pass about twice as fast.
 - 3 lives; a hit bursts the ship where it actually died, pulses a red edge
   vignette and blinks the lost life icon as the replacement ship arrives
 - **A dash**: double-tap a direction for an invulnerable 126 px burst that
-  overrides held movement, on a 1.2 s cooldown — the answer to a badge
-  drifting into your lane
+  overrides held movement, on a 1.2 s cooldown, with a short endpoint grace
+  after the burst — the answer to a badge drifting into your lane
 - **Kill chains**: kills landed within 1.35 s of each other extend a `CHAIN`
   counter and multiply the points they pay, capped at `×8`; a hit or a
   cleared wave breaks the chain. The HUD shows both the chain length and the
@@ -818,8 +821,8 @@ Dreadnought hulls and module layouts, module-follows-hull geometry,
 module-first damage, module payouts, weakened Sentinel patterns, sac-fed Hive
 summons, heavy rail shots, the gated Dreadnought wall and kind intros), the
 dash (double-tap
-window, burst over held input, wall clamp, cooldown, invulnerability and
-dash-through kills), the wave scripts (the pincer gap and its shielders,
+window, burst over held input, wall clamp, cooldown, invulnerability,
+endpoint grace and dash-through kills), the wave scripts (the pincer gap and its shielders,
 shield armour absorbing exactly one hit, the turret lock and aimed shot, the
 siege fire multiplier, script-free boss waves, and intro-card title fit), the
 commander and bomber (aura removal, bonus payouts, mine drops, shooting mines,
@@ -946,8 +949,8 @@ adds `HIVE_DIVE_SCALE`; the Dreadnought adds `DREAD_RAIL_SPEED` and
 steering constants; bunker phasing uses `SHIELD_BLINK_INTERVAL` and
 `SHIELD_BLINK_TIME`. Module explosions use `SHAKE_BOSS_MODULE`.
 
-The dash uses `DASH_TAP_WINDOW` (double-tap window), `DASH_SPEED`, `DASH_TIME`
-and `DASH_COOLDOWN`.
+The dash uses `DASH_TAP_WINDOW` (double-tap window), `DASH_SPEED`, `DASH_TIME`,
+`DASH_END_GRACE` and `DASH_COOLDOWN`.
 
 The leaderboard size is `LEADERBOARD_SIZE` (100) and its path is `SCORES_FILE`
 in `config.py`.

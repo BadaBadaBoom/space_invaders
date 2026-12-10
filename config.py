@@ -135,6 +135,7 @@ MAX_PLAYER_BULLETS = 3
 DASH_TAP_WINDOW = 0.28       # seconds between taps that counts as a double-tap
 DASH_SPEED = 900.0           # px/s during the burst
 DASH_TIME = 0.14             # seconds of burst (900 x 0.14 = 126 px)
+DASH_END_GRACE = 0.10        # post-burst i-frames so endpoint shots cannot clip
 DASH_COOLDOWN = 1.2
 
 # Screen shake: peak displacement in canvas pixels per trigger.  Overlapping

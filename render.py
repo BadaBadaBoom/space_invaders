@@ -2135,6 +2135,8 @@ class RenderMixin:
             bool(getattr(self, "story_loading", False)),
             self.avatars_killed, self.shots_fired, self.shots_hit,
             self.bunker_cells_shot, self.bunker_cells_total,
+            getattr(self, "mode", "standard"),
+            getattr(self, "daily_available", True),
         )
         layer = getattr(self, "_gameover_layer", None)
         if layer is None or getattr(self, "_gameover_sig", None) != signature:

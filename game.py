@@ -65,6 +65,7 @@ from config import (
     COMMANDER_ROW,
     COMMANDER_START_WAVE,
     DASH_COOLDOWN,
+    DASH_END_GRACE,
     DASH_SPEED,
     DASH_TAP_WINDOW,
     DASH_TIME,
@@ -846,6 +847,7 @@ class Game(RenderMixin):
         p.cooldown = max(0.0, p.cooldown - dt)
         p.rapid = max(0.0, p.rapid - dt)
         p.triple = max(0.0, p.triple - dt)
+        p.dash_grace = max(0.0, p.dash_grace - dt)
         p.dash_cooldown = max(0.0, p.dash_cooldown - dt)
         p.muzzle = max(0.0, p.muzzle - dt)
 
@@ -883,6 +885,7 @@ class Game(RenderMixin):
                 or player.dash_cooldown > 0 or player.dash_time > 0):
             return False
         player.dash_time = DASH_TIME
+        player.dash_grace = DASH_TIME + DASH_END_GRACE
         player.dash_cooldown = DASH_COOLDOWN
         player.dash_dir = direction
         self.spawn_sparks(player.x + PLAYER_W / 2, player.y + PLAYER_H / 2)
@@ -976,7 +979,8 @@ class Game(RenderMixin):
             if alien.rect().colliderect(player.rect()):
                 alien.alive = False
                 self.spawn_debris(alien)
-                if player.invulnerable <= 0 and player.dash_time <= 0:
+                if (player.invulnerable <= 0 and player.dash_time <= 0
+                        and player.dash_grace <= 0):
                     self.player_hit()
 
     def spawn_dive_ember(self, alien: Alien) -> None:
@@ -1723,7 +1727,8 @@ class Game(RenderMixin):
         if d.rect().colliderect(self.player.rect()):
             killed = True
             if (self.player.invulnerable <= 0
-                    and self.player.dash_time <= 0):
+                    and self.player.dash_time <= 0
+                    and self.player.dash_grace <= 0):
                 self.player_hit()
 
         if killed:
@@ -1904,6 +1909,7 @@ class Game(RenderMixin):
             if (not self.invincible
                     and self.player.invulnerable <= 0
                     and self.player.dash_time <= 0
+                    and self.player.dash_grace <= 0
                     and path.colliderect(player_rect)):
                 self.play("boom")
                 self.player_hit()
@@ -1915,7 +1921,8 @@ class Game(RenderMixin):
         collided = [mine for mine in self.mines
                     if mine.rect().colliderect(player_rect)]
         if collided:
-            if self.player.dash_time > 0:
+            if (self.player.dash_time > 0
+                    or self.player.dash_grace > 0):
                 for mine in collided:
                     self.mines.remove(mine)
                     self.spawn_mine_pop(mine)
@@ -2087,6 +2094,7 @@ class Game(RenderMixin):
         self.mines.clear()
         self.player.x = WIDTH / 2 - PLAYER_W / 2
         self.player.dash_time = 0.0
+        self.player.dash_grace = 0.0
         self.player.invulnerable = 1.6
         if self.lives <= 0:
             self.game_over()

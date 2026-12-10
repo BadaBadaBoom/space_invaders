@@ -106,6 +106,7 @@ class Player:
     rapid: float = 0.0       # seconds of rapid fire left
     triple: float = 0.0      # seconds of triple shot left
     dash_time: float = 0.0   # seconds left in the current dash burst
+    dash_grace: float = 0.0  # post-burst invulnerability, seconds
     dash_cooldown: float = 0.0
     dash_dir: int = 0
     move_dir: int = 0        # -1/0/1 for the current held direction

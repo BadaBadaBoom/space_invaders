@@ -37,6 +37,7 @@ from config import (
     COMMANDER_START_WAVE,
     COVER_FADE_TIME,
     DASH_COOLDOWN,
+    DASH_END_GRACE,
     DASH_SPEED,
     DASH_TAP_WINDOW,
     DASH_TIME,
@@ -1821,6 +1822,7 @@ def check_dash() -> None:
     assert not game.tap(1, 100.0), "a single tap dashed"
     assert game.tap(1, 100.0 + DASH_TAP_WINDOW / 2), "double tap did not dash"
     assert player.dash_time > 0 and player.dash_cooldown > 0
+    assert player.dash_grace == DASH_TIME + DASH_END_GRACE
     assert player.dash_dir == 1
     game.draw(game.canvas)      # the shield must paint without raising
 
@@ -1858,6 +1860,17 @@ def check_dash() -> None:
     game.check_collisions()
     assert game.lives == lives, "dashed through a bullet and died"
     assert game.alien_bullets, "the dash swallowed the bullet"
+
+    # The post-burst grace covers the endpoint frame: a bullet already inside
+    # the ship when dash_time reaches zero must not kill it.
+    player.dash_time = 0.0
+    player.dash_grace = DASH_END_GRACE
+    game.alien_bullets = [Bullet(player.center_x, player.y,
+                                 ALIEN_BULLET_SPEED, False)]
+    game.check_collisions()
+    assert game.lives == lives, "dash endpoint shot clipped the ship"
+    assert game.alien_bullets, "endpoint grace swallowed the bullet"
+    player.dash_grace = 0.0
 
     # Dashing through a badge destroys it without costing a life.
     badge = Drifter(pygame.Surface((DRIFTER_SIZE, DRIFTER_SIZE)),

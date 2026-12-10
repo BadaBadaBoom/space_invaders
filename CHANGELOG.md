@@ -46,6 +46,8 @@
 - Palette changes ship, HUD lives, dash chevrons, death burst and warp trail.
 
 ### Stability fixes
+- Added a 0.10 s post-dash invulnerability grace so a bullet sitting at the
+  dash endpoint cannot hit on the final frame.
 - Cover painting no longer reads the display surface format from its worker
   thread; all cover surfaces use explicit 32-bit depth.
 - Cover workers are joined before `pygame.quit()` and before daily-mode
