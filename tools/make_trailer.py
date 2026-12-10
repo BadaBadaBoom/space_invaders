@@ -33,14 +33,13 @@ if str(ROOT) not in sys.path:
 from assets import make_pulp_background  # noqa: E402
 from config import (  # noqa: E402
     ALIEN_BULLET_SPEED,
+    ALIEN_W,
     BOSS_H,
     BOSS_W,
     BOSS_Y,
     HEIGHT,
-    LEFT_WALL,
     PLAYER_BULLET_SPEED,
     PLAYER_W,
-    RIGHT_WALL,
     UFO_Y,
     WIDTH,
 )
@@ -53,6 +52,8 @@ from modes import today_key  # noqa: E402
 FPS = 30
 DURATION = 30.0
 OUT_W, OUT_H = 1920, 1080
+GAME_TITLE = "STARFALL INVASION"
+GAME_TAGLINE = "THE STARS ARE FALLING"
 SCENES = (
     ("title", 2.5),
     ("standard", 5.0),
@@ -132,9 +133,8 @@ def stage_standard(board: Leaderboard) -> Game:
     game.wave = 8
     game.spawn_wave()
     game.wave_intro_time = 0.0
-    game.direction = 0          # hold the rack steady for the camera
     game.score = 18240
-    game.lives = 3
+    game.lives = 4
     game.combo = 7
     game.combo_time = 1.2
     game.best_chain = 7
@@ -187,7 +187,6 @@ def stage_classic(board: Leaderboard) -> Game:
     game.wave = 4
     game.spawn_wave()
     game.wave_intro_time = 0.0
-    game.direction = 0
     game.score = 12480
     game.lives = 3
     game.record_to_beat = 10 ** 9
@@ -247,6 +246,7 @@ def stage_title(board: Leaderboard) -> Game:
     game.state = "title"
     game.shutdown()
     game.cover_prefetcher = None
+    game.pulp_bg = make_pulp_background(game.rng)
     return game
 
 
@@ -263,10 +263,59 @@ def stage_scores(board: Leaderboard) -> Game:
     return game
 
 
-def drive_real_frame(game: Game, dt: float, target_x: float) -> None:
+def lane_clear(game: Game, x: float) -> bool:
+    """True when a player bolt can pass the bunkers at x."""
+    if not getattr(game, "shields_active", True):
+        return True
+    for shield in game.shields:
+        if x < shield.x - 3 or x > shield.x + shield.width + 3:
+            continue
+        c0 = max(0, min(shield.cols - 1,
+                        int((x - 3 - shield.x) // shield.cell)))
+        c1 = max(0, min(shield.cols - 1,
+                        int((x + 3 - shield.x) // shield.cell)))
+        for row in range(shield.rows):
+            for col in range(c0, c1 + 1):
+                if shield.cells[row][col]:
+                    return False
+    return True
+
+
+def choose_target(game: Game) -> float | None:
+    """Pick a low alien with a clear firing lane, like the playtest bot."""
+    if game.boss is not None:
+        return game.boss.x + BOSS_W / 2
+    candidates = [a for a in game.aliens if a.alive and not a.diving]
+    if not candidates:
+        return None
+    clear = [a for a in candidates
+             if lane_clear(game, a.x + ALIEN_W / 2)]
+    target = max(clear or candidates, key=lambda alien: alien.y)
+    return target.x + ALIEN_W / 2
+
+
+def bot_input(game: Game) -> tuple[int, bool]:
+    target = choose_target(game)
+    if target is None:
+        return 0, False
+    diff = target - game.player.center_x
+    move = 0 if abs(diff) < 4 else (1 if diff > 0 else -1)
+    return move, abs(diff) <= 9
+
+
+def boss_input(game: Game, t: float) -> tuple[int, bool]:
+    """Sweep across the capital ship while keeping the guns on target."""
+    if game.boss is None:
+        return bot_input(game)
+    target = game.boss.x + BOSS_W / 2 + math.sin(t * 1.25) * 42
+    diff = target - game.player.center_x
+    move = 0 if abs(diff) < 4 else (1 if diff > 0 else -1)
+    return move, abs(diff) <= 16
+
+
+def drive_real_frame(game: Game, dt: float, move: int, fire: bool) -> None:
     """Run the actual update loop, then its presentation effects."""
-    game.player.x = max(LEFT_WALL, min(RIGHT_WALL - PLAYER_W, target_x))
-    game.update(dt, 0, True)
+    game.update(dt, move, fire)
     if game.state != "playing":
         # Keep the trailer shot alive if the staged fight lands three hits.
         game.state = "playing"
@@ -278,18 +327,25 @@ def drive_real_frame(game: Game, dt: float, target_x: float) -> None:
 
 
 def update_standard(game: Game, dt: float, t: float) -> None:
-    drive_real_frame(
-        game, dt, 403 + math.sin(t * 1.6) * 4)
+    move, fire = bot_input(game)
+    # Rapid + triple would otherwise clear most of the rack during the shot.
+    clock = getattr(game, "_trailer_shot_clock", 0.0) + dt
+    if fire and clock >= 0.55:
+        clock = 0.0
+    else:
+        fire = False
+    game._trailer_shot_clock = clock
+    drive_real_frame(game, dt, move, fire)
 
 
 def update_classic(game: Game, dt: float, t: float) -> None:
-    drive_real_frame(
-        game, dt, 403 + math.sin(t * 1.7) * 4)
+    move, fire = bot_input(game)
+    drive_real_frame(game, dt, move, fire)
 
 
 def update_boss(game: Game, dt: float, t: float) -> None:
-    drive_real_frame(
-        game, dt, WIDTH / 2 - PLAYER_W / 2 + math.sin(t * 1.4) * 90)
+    move, fire = boss_input(game, t)
+    drive_real_frame(game, dt, move, fire)
 
 
 def draw_game(game: Game, frame: pygame.Surface, elapsed: float,
@@ -323,7 +379,50 @@ def caption_font() -> pygame.font.Font:
 _CAPTION_FONT: pygame.font.Font | None = None
 
 
+def draw_opening_card(frame: pygame.Surface, t: float, game: Game) -> None:
+    """A cinematic title card over one of the game's painted covers."""
+    if game.pulp_bg is not None:
+        frame.blit(pygame.transform.smoothscale(
+            game.pulp_bg, (OUT_W, OUT_H)), (0, 0))
+        shade = pygame.Surface((OUT_W, OUT_H), pygame.SRCALPHA)
+        shade.fill((3, 5, 14, 154))
+        frame.blit(shade, (0, 0))
+    else:
+        frame.fill((5, 8, 20))
+    star = random.Random(14)
+    for _ in range(120):
+        x = star.randrange(OUT_W)
+        y = star.randrange(OUT_H)
+        shade = star.randrange(65, 210)
+        pygame.draw.rect(frame, (shade, shade, min(255, shade + 25)),
+                         (x, y, 1 + (shade > 150), 1 + (shade > 170)))
+    if _END_SPRITES:
+        for index in range(5):
+            sprite = _END_SPRITES[(0, 1, 2, 1, 0)[index]]
+            bob = math.sin(t * 2.2 + index * 0.7) * 5
+            x = OUT_W // 2 - 430 + index * 215
+            frame.blit(sprite, (x, 178 + bob))
+
+    title_font = pygame.font.SysFont(
+        "dejavusansmono,monospace", 108, bold=True)
+    tagline_font = pygame.font.SysFont(
+        "dejavusansmono,monospace", 27, bold=True)
+    small_font = pygame.font.SysFont("dejavusansmono,monospace", 17)
+    top = small_font.render("A BADABADABOOM PRODUCTION", True, (150, 165, 205))
+    frame.blit(top, (OUT_W // 2 - top.get_width() // 2, 100))
+    title = title_font.render(GAME_TITLE, True, (255, 242, 202))
+    frame.blit(title, (OUT_W // 2 - title.get_width() // 2, 390))
+    pygame.draw.line(frame, (255, 218, 120), (540, 540), (1380, 540), 2)
+    tagline = tagline_font.render(GAME_TAGLINE, True, (255, 218, 120))
+    frame.blit(tagline, (OUT_W // 2 - tagline.get_width() // 2, 575))
+    note = small_font.render(
+        "STANDARD  ·  CLASSIC  ·  DAILY  ·  BOSSES  ·  FIELD GUIDE",
+        True, (145, 160, 200))
+    frame.blit(note, (OUT_W // 2 - note.get_width() // 2, 640))
+
+
 def draw_end_card(frame: pygame.Surface, t: float) -> None:
+    """Movie-trailer credits for the game's cast and crew."""
     frame.fill((5, 8, 20))
     star = random.Random(6)
     for _ in range(180):
@@ -332,36 +431,68 @@ def draw_end_card(frame: pygame.Surface, t: float) -> None:
         shade = star.randrange(45, 190)
         pygame.draw.rect(frame, (shade, shade, min(255, shade + 30)),
                          (x, y, 1 + (shade > 130), 1 + (shade > 150)))
-    glow = pygame.Surface((OUT_W, 300), pygame.SRCALPHA)
-    for y in range(300):
-        alpha = int(34 * (1 - abs(y - 150) / 150))
+    glow = pygame.Surface((OUT_W, 340), pygame.SRCALPHA)
+    for y in range(340):
+        alpha = int(32 * (1 - abs(y - 170) / 170))
         pygame.draw.line(glow, (20, 80, 100, alpha), (0, y), (OUT_W, y))
-    frame.blit(glow, (0, OUT_H // 2 - 260))
+    frame.blit(glow, (0, 40))
+
+    tiny = pygame.font.SysFont("dejavusansmono,monospace", 17)
+    head = pygame.font.SysFont("dejavusansmono,monospace", 21, bold=True)
+    name = pygame.font.SysFont("dejavusansmono,monospace", 25)
     title_font = pygame.font.SysFont(
-        "dejavusansmono,monospace", 92, bold=True)
-    sub_font = pygame.font.SysFont(
-        "dejavusansmono,monospace", 34, bold=True)
-    url_font = pygame.font.SysFont("dejavusansmono,monospace", 25)
-    tiny_font = pygame.font.SysFont("dejavusansmono,monospace", 18)
-    title = title_font.render("SPACE INVADERS", True, (255, 242, 202))
-    sub = sub_font.render("PLAY FREE ON GITHUB", True, (255, 218, 120))
+        "dejavusansmono,monospace", 82, bold=True)
+    tag_font = pygame.font.SysFont(
+        "dejavusansmono,monospace", 26, bold=True)
+    cta = pygame.font.SysFont("dejavusansmono,monospace", 31, bold=True)
+    url_font = pygame.font.SysFont("dejavusansmono,monospace", 23)
+
+    top = tiny.render("A BADABADABOOM PRODUCTION", True, (145, 160, 200))
+    frame.blit(top, (OUT_W // 2 - top.get_width() // 2, 48))
+    title = title_font.render(GAME_TITLE, True, (255, 242, 202))
+    frame.blit(title, (OUT_W // 2 - title.get_width() // 2, 92))
+    tagline = tag_font.render(GAME_TAGLINE, True, (255, 218, 120))
+    frame.blit(tagline, (OUT_W // 2 - tagline.get_width() // 2, 190))
+    pygame.draw.line(frame, (255, 218, 120), (530, 244), (1390, 244), 2)
+
+    left_x, right_x = 610, 1310
+    y = 286
+    for text, font, colour in (
+            ("STARRING", head, (255, 218, 120)),
+            ("THE LAST PILOT", name, (240, 245, 255)),
+            ("THE SQUID", name, (240, 245, 255)),
+            ("THE CRAB & THE OCTOPUS", name, (240, 245, 255)),
+            ("THE ROAMERS", name, (240, 245, 255)),
+            ("THE CAPITAL SHIPS", name, (240, 245, 255))):
+        label = font.render(text, True, colour)
+        frame.blit(label, (left_x - label.get_width() // 2, y))
+        y += 39
+    y = 286
+    for text, font, colour in (
+            ("DIRECTED BY", head, (255, 218, 120)),
+            ("PROCEDURAL CHAOS", name, (240, 245, 255)),
+            ("MUSIC BY", head, (255, 218, 120)),
+            ("THE SYNTH ENGINE", name, (240, 245, 255)),
+            ("COVER ART BY", head, (255, 218, 120)),
+            ("1960s PULP", name, (240, 245, 255))):
+        label = font.render(text, True, colour)
+        frame.blit(label, (right_x - label.get_width() // 2, y))
+        y += 39
+
+    cast = tiny.render(
+        "WITH TURRETS · SHIELDERS · COMMANDERS · BOMBERS · MINES",
+        True, (145, 160, 200))
+    frame.blit(cast, (OUT_W // 2 - cast.get_width() // 2, 535))
+
+    play = cta.render("PLAY FREE ON GITHUB", True, (255, 218, 120))
     url = url_font.render("github.com/BadaBadaBoom/space_invaders",
                           True, (150, 225, 255))
-    plate = tiny_font.render("WINDOWS  ·  macOS  ·  LINUX  ·  NO PYTHON REQUIRED",
-                             True, (160, 170, 210))
-    frame.blit(title, (OUT_W // 2 - title.get_width() // 2, 350))
-    pygame.draw.line(frame, (255, 218, 120), (520, 470), (1400, 470), 2)
-    frame.blit(sub, (OUT_W // 2 - sub.get_width() // 2, 500))
-    frame.blit(url, (OUT_W // 2 - url.get_width() // 2, 580))
-    frame.blit(plate, (OUT_W // 2 - plate.get_width() // 2, 650))
-    # A few classic invaders as a footer motif.
-    if _END_SPRITES:
-        for index, sprite in enumerate(_END_SPRITES):
-            x = OUT_W // 2 - 250 + index * 170
-            frame.blit(sprite, (x, 735))
-        sig = caption_font().render(
-            "30 SECOND TRAILER", True, (95, 105, 150))
-        frame.blit(sig, (OUT_W // 2 - sig.get_width() // 2, 850))
+    plate = tiny.render("WINDOWS  ·  macOS  ·  LINUX", True, (150, 160, 200))
+    sig = tiny.render("A 30-SECOND TRAILER", True, (90, 100, 140))
+    frame.blit(play, (OUT_W // 2 - play.get_width() // 2, 700))
+    frame.blit(url, (OUT_W // 2 - url.get_width() // 2, 750))
+    frame.blit(plate, (OUT_W // 2 - plate.get_width() // 2, 795))
+    frame.blit(sig, (OUT_W // 2 - sig.get_width() // 2, 840))
 
 
 _END_SPRITES: list[pygame.Surface] = []
@@ -412,7 +543,7 @@ def render_trailer(args) -> Path:
             ["hyprctl", "dispatch", "focusmonitor", args.monitor],
             check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     pygame.init()
-    pygame.display.set_caption("Space Invaders — Trailer")
+    pygame.display.set_caption(f"{GAME_TITLE} — Trailer")
     screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
     pygame.mouse.set_visible(False)
     clock = pygame.time.Clock()
@@ -449,9 +580,7 @@ def render_trailer(args) -> Path:
             elapsed = index / FPS
             scene, local = scene_at(elapsed)
             if scene == "title":
-                title.state = "title"
-                draw_game(title, frame, elapsed, crt, "SPACE INVADERS",
-                          (255, 220, 120), with_crt=True)
+                draw_opening_card(frame, local, title)
             elif scene == "standard":
                 update_standard(standard, 1 / FPS, local)
                 standard.state = "playing"
@@ -539,7 +668,9 @@ def render_trailer(args) -> Path:
              "volume=0.85[a]"),
             "-map", "0:v", "-map", "[a]",
             "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-            "-t", str(DURATION), "-movflags", "+faststart", str(output),
+            "-t", str(DURATION),
+            "-metadata", f"title={GAME_TITLE} — 30-second trailer",
+            "-movflags", "+faststart", str(output),
         ])
     poster_png = output.with_name("trailer_poster.png")
     poster_jpg = Path(args.poster)

@@ -15,10 +15,10 @@ with the game and can be overridden locally.
 
 [![Space Invaders 30-second trailer](docs/trailer/space_invaders_trailer.jpg)](docs/trailer/space_invaders_trailer.mp4)
 
-The cut covers Standard and Classic play, the field guide, the mixed Daily
-leaderboard and both mode boards, power-ups, roamers, and a capital-ship
-fight. The MP4 is stored in the repository; GitHub may open/download it rather
-than autoplay it inline.
+The trailer uses the title **STARFALL INVASION**. The cut covers Standard and
+Classic play, the field guide, the mixed Daily leaderboard and both mode
+boards, power-ups, roamers, and a capital-ship fight. The MP4 is stored in the
+repository; GitHub may open/download it rather than autoplay it inline.
 
 ## Play without installing Python
 
