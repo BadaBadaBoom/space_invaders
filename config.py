@@ -202,6 +202,7 @@ GRADE_COLORS = {
     "C": (160, 195, 215),
     "D": (145, 150, 170),
 }
+GRADE_STARS = {"S": 5, "A": 4, "B": 3, "C": 2, "D": 1}
 
 # Destructible bunkers, built from a grid of small cells so they can erode.
 SHIELDS = 4

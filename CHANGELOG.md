@@ -32,7 +32,8 @@
 - Old bare-list leaderboards migrate into Standard.
 
 ### UI and accessibility
-- Grade medals with the letter inside, on the game-over card and leaderboards.
+- Five-star grade ratings (D=1 through S=5) on the game-over card and
+  leaderboards; no letter medallions.
 - Mode labels on the title, live HUD and game-over card; clearer mode key hint.
 - Six-page field guide on `H`.
 - Settings card on `F2`: shake, flashes, colorblind bullets, ship palette, CRT.

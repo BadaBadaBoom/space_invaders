@@ -732,7 +732,7 @@ Each entry stores:
 | --- | --- |
 | `RANK` | Board position, 1 = best |
 | `NAME` | The run's random handle |
-| `GRADE` | Medal badge containing the run grade from `S` to `D` (score, accuracy, bunker preservation, chains and medals) |
+| `GRADE` | Five-star rank display from `D` (one star) to `S` (five stars), built from score, accuracy, bunker preservation, chains and medals |
 | `SCORE` | Final score |
 | `WAVE` | Wave reached |
 | `AVATARS` | Floating avatar badges destroyed |
@@ -853,7 +853,7 @@ mode, migrates old lists, isolates Standard/Daily/Classic, reloads correctly
 and records each run once, that daily seeds are stable, that Daily practice
 runs do not post, that consecutive Daily days build/reset streaks, that Classic disables
 bosses, scripts, mutators, drifters, capsules, dash and chains, that the help
-guide paints all six pages, that grade medals cache by grade and size, that
+guide paints all six pages, that grade star ratings cache by grade and size, that
 settings round-trip, clamp bad values and scale screen shake, that profile
 totals unlock achievements and cosmetic
 palettes without duplication, that shooting statistics follow

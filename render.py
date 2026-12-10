@@ -44,6 +44,7 @@ from config import (
     FLOOR_Y,
     GAMEOVER_FADE,
     GRADE_COLORS,
+    GRADE_STARS,
     HEIGHT,
     HELP_PAGES,
     HIVE_BULLET_COLOR,
@@ -215,39 +216,39 @@ class RenderMixin:
         palette = str(getattr(self, "settings", {}).get("palette", "classic"))
         return SHIP_PALETTES.get(palette, PLAYER_COLOR)
 
-    def grade_badge(self, grade: str, size: int = 28) -> pygame.Surface:
-        """A cached medal disc with the run grade inside."""
+    def grade_rating(self, grade: str, star_size: int = 8) -> pygame.Surface:
+        """A cached five-star rank display: D=1 through S=5."""
         grade = grade if grade in GRADE_COLORS else ""
-        key = (grade, size)
-        cache = getattr(self, "_grade_badges", None)
+        key = (grade, star_size)
+        cache = getattr(self, "_grade_ratings", None)
         if cache is None:
             cache = {}
-            self._grade_badges = cache
-        badge = cache.get(key)
-        if badge is not None:
-            return badge
+            self._grade_ratings = cache
+        rating = cache.get(key)
+        if rating is not None:
+            return rating
 
+        gap = max(1, star_size // 4)
+        width = 5 * star_size + 4 * gap
+        rating = pygame.Surface((width, star_size), pygame.SRCALPHA)
+        filled = GRADE_STARS.get(grade, 0)
         colour = GRADE_COLORS.get(grade, (120, 126, 148))
-        ribbon = tuple(int(c * 0.55) for c in colour)
-        height = size + max(2, size // 6)
-        badge = pygame.Surface((size, height), pygame.SRCALPHA)
-        cx = size // 2
-        radius = max(6, size // 2 - 1)
-        cy = height - radius - 1
-        join_y = cy - radius + 4
-        pygame.draw.polygon(badge, ribbon, (
-            (cx - 6, 1), (cx - 2, 1), (cx - 1, join_y), (cx - 5, join_y)))
-        pygame.draw.polygon(badge, ribbon, (
-            (cx + 6, 1), (cx + 2, 1), (cx + 1, join_y), (cx + 5, join_y)))
-        pygame.draw.circle(badge, (8, 10, 20), (cx, cy), radius)
-        pygame.draw.circle(badge, colour, (cx, cy), radius - 1)
-        pygame.draw.circle(badge, (24, 26, 40), (cx, cy), radius - 4, 1)
-        font = self.font_small if size >= 24 else self.font_tiny
-        label = font.render(grade or "—", True, (16, 18, 30))
-        badge.blit(label, (cx - label.get_width() // 2,
-                           cy - label.get_height() // 2 + 1))
-        cache[key] = badge
-        return badge
+        for i in range(5):
+            cx = star_size // 2 + i * (star_size + gap)
+            cy = star_size // 2
+            points = []
+            for step in range(10):
+                angle = -math.pi / 2 + step * math.pi / 5
+                radius = (star_size * 0.48 if step % 2 == 0
+                          else star_size * 0.20)
+                points.append((cx + math.cos(angle) * radius,
+                               cy + math.sin(angle) * radius))
+            if i < filled:
+                pygame.draw.polygon(rating, colour, points)
+            else:
+                pygame.draw.polygon(rating, (52, 56, 78), points, 1)
+        cache[key] = rating
+        return rating
 
     def _shade(self, alpha: int) -> pygame.Surface:
         """A full-screen dimming layer, built once per alpha level."""
@@ -1485,8 +1486,9 @@ class RenderMixin:
                     surface.blit(tag, (96 + name_text.get_width() + 7, y + 2))
                 grade = str(entry.get("grade") or "")
                 if grade in GRADE_COLORS:
-                    badge = self.grade_badge(grade, 20)
-                    surface.blit(badge, (250 - badge.get_width() // 2, y - 3))
+                    rating = self.grade_rating(grade, 7)
+                    surface.blit(rating, (250 - rating.get_width() // 2,
+                                          y + 6))
                 else:
                     text = self.text(self.font_small, "—", colour)
                     surface.blit(text, (250 - text.get_width(), y))
@@ -2182,7 +2184,7 @@ class RenderMixin:
             self.font_mid,
             f"SCORE {self.score}   WAVE {self.wave}",
             UI_COLOR)
-        badge = self.grade_badge(self.run_grade(), 36)
+        badge = self.grade_rating(self.run_grade(), 15)
         total = score.get_width() + 10 + badge.get_width()
         score_x = (WIDTH - total) // 2
         score_y = 128
